@@ -1,4 +1,7 @@
 package com.amazonia.model;
+import java.awt.Point;
+import java.util.LinkedList;
+import java.util.Queue;
 
 public class Robot extends AbstractAgent {
     private double batteryLevel = 100.0;
@@ -40,4 +43,27 @@ public class Robot extends AbstractAgent {
 
     public double getBatteryLevel() { return batteryLevel; }
     public RobotState getState() { return state; }
+    private Queue<Point> currentPath = new LinkedList<>();
+
+    public void setPath(java.util.List<Point> path) {
+        this.currentPath.clear();
+        this.currentPath.addAll(path);
+    }
+
+    @Override
+    public void tick() {
+        // 1. Check if we have somewhere to go
+        if (!currentPath.isEmpty()) {
+            Point nextStep = currentPath.poll();
+            this.x = nextStep.x;
+            this.y = nextStep.y;
+            move(); // Triggers battery drain logic from Phase 1
+        } else {
+            // IDLE Logic or Charging Logic would go here
+        }
+    }
+
+    public boolean isIdle() {
+        return currentPath.isEmpty();
+}
 }
