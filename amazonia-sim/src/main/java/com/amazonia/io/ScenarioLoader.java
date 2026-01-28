@@ -1,63 +1,65 @@
 package com.amazonia.io;
 
-import com.amazonia.model.*;
+import com.amazonia.model.Grid;
+import com.amazonia.model.TileType;
 import com.amazonia.simulation.WarehouseController;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
-import java.io.File;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
 
 public class ScenarioLoader {
 
     public static WarehouseController loadScenario(String filePath) {
         try {
             ObjectMapper mapper = new ObjectMapper();
-            
-            // Handle loading from resources (classpath) or local file system
             InputStream is = ScenarioLoader.class.getResourceAsStream(filePath);
             JsonNode root;
-            if (is != null) {
-                root = mapper.readTree(is);
-            } else {
-                root = mapper.readTree(new File(filePath));
-            }
+            
+            if (is != null) root = mapper.readTree(is);
+            else root = mapper.readTree(new java.io.File(filePath));
 
+            // 1. Setup Controller & Grid (But don't spawn robots yet)
             int width = root.get("width").asInt();
             int height = root.get("height").asInt();
-            int robotCount = root.get("robots").asInt();
+            int robotCount = root.has("robots") ? root.get("robots").asInt() : 5;
 
-            // 1. Initialize Controller
-            WarehouseController controller = new WarehouseController(width, height, robotCount);
+            WarehouseController controller = new WarehouseController(width, height);
             Grid grid = controller.getGrid();
 
-            // 2. Load Shelves
+            // 2. Load Infrastructure (Build the Map)
             if (root.has("shelves")) {
                 for (JsonNode node : root.get("shelves")) {
-                    int x = node.get("x").asInt();
-                    int y = node.get("y").asInt();
-                    grid.setTile(x, y, TileType.SHELF);
+                    grid.setTile(node.get("x").asInt(), node.get("y").asInt(), TileType.SHELF);
                 }
             }
-
-            // 3. Load Chargers
             if (root.has("chargers")) {
                 for (JsonNode node : root.get("chargers")) {
-                    int x = node.get("x").asInt();
-                    int y = node.get("y").asInt();
-                    grid.setTile(x, y, TileType.CHARGING_STATION);
+                    grid.setTile(node.get("x").asInt(), node.get("y").asInt(), TileType.CHARGING_STATION);
+                }
+            }
+            if (root.has("inbound")) {
+                for (JsonNode node : root.get("inbound")) {
+                    grid.setTile(node.get("x").asInt(), node.get("y").asInt(), TileType.INBOUND_DOCK);
+                }
+            }
+            if (root.has("outbound")) {
+                for (JsonNode node : root.get("outbound")) {
+                    grid.setTile(node.get("x").asInt(), node.get("y").asInt(), TileType.OUTBOUND_DOCK);
                 }
             }
 
-            System.out.println("Scenario Loaded: " + width + "x" + height + " with " + robotCount + " robots.");
+            // 3. NOW it is safe to spawn robots
+            controller.startSimulation(robotCount);
+
+            System.out.println("Scenario Loaded: " + filePath);
             return controller;
 
         } catch (Exception e) {
             e.printStackTrace();
-            System.err.println("Failed to load scenario. Returning default.");
-            return new WarehouseController(50, 30, 5); // Fallback
+            // Fallback
+            WarehouseController c = new WarehouseController(50, 30);
+            c.startSimulation(5);
+            return c;
         }
     }
 }

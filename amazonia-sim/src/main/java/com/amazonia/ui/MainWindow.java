@@ -1,71 +1,88 @@
 package com.amazonia.ui;
 
+import com.amazonia.io.ScenarioLoader;
 import com.amazonia.simulation.WarehouseController;
 import javax.swing.*;
 import java.awt.*;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
-import com.amazonia.io.ScenarioLoader;
 
 public class MainWindow extends JFrame implements PropertyChangeListener {
-    private WarehousePanel gridView;
-    private StatsPanel statsView;
     private WarehouseController controller;
+    private final WarehousePanel gridView;
+    private final HeaderPanel headerPanel;
+    private final Thread simulationThread;
+    private volatile boolean isPaused = false;
 
     public MainWindow() {
-        super("Amazonia: Fulfillment Center Simulation");
+        setTitle("Amazonia Brain v3.0 [Debug Mode]"); // Updated Title
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setLayout(new BorderLayout()); // [cite: 9]
+        setLayout(new BorderLayout());
 
-        // 1. Initialize Controller (The Brain)
-        // 50x30 Grid, 5 Robots
-        controller = ScenarioLoader.loadScenario("/Users/eyoas.zewd/Amazonia/amazonia-sim/src/main/resources/scenarios/basic_layout.json");
-        controller.addObserver(this); // Listen for updates
+        headerPanel = new HeaderPanel();
+        add(headerPanel, BorderLayout.NORTH);
 
-        // 2. Setup UI Components
+        loadSimulation("/Users/eyoas.zewd/Amazonia/amazonia-sim/src/main/resources/scenarios/mega_warehouse.json"); // Or basic_layout.json
+
         gridView = new WarehousePanel(controller);
-        statsView = new StatsPanel();
+        add(new JScrollPane(gridView), BorderLayout.CENTER);
 
-        add(gridView, BorderLayout.CENTER); // [cite: 10]
-        add(statsView, BorderLayout.EAST);   // [cite: 11]
+        setupControlPanel();
+
+        simulationThread = new Thread(() -> {
+            System.out.println("VISUAL ENGINE STARTED...");
+            while (true) {
+                try {
+                    if (!isPaused && controller != null) {
+                        controller.tick();
+                    }
+                    // INCREASED SPEED: 50ms = 20 FPS (Smoother)
+                    Thread.sleep(50); 
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        });
+        simulationThread.start();
 
         pack();
         setLocationRelativeTo(null);
         setVisible(true);
-
-        // 3. Start Simulation in Background Thread [cite: 70]
-        startSimulation();
     }
 
-    private void startSimulation() {
-        Thread simThread = new Thread(() -> {
-            System.out.println("Simulation Thread Started..."); // DEBUG
-            while (true) {
-                try {
-                    controller.tick();
-                    Thread.sleep(100); // 1 Tick = 100ms
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                } catch (Exception e) {
-                    // CATCH CRASHES HERE
-                    System.err.println("CRITICAL SIMULATION ERROR:");
-                    e.printStackTrace();
-                    break; // Stop loop so we don't spam console
-                }
-            }
+    private void loadSimulation(String path) {
+        try {
+            System.out.println("Loading: " + path);
+            this.controller = ScenarioLoader.loadScenario(path);
+        } catch (Exception e) {
+            System.err.println("Load Failed. Using Default.");
+            this.controller = new WarehouseController(60, 40); 
+            this.controller.startSimulation(50); 
+        }
+        if (this.controller != null) this.controller.addObserver(this);
+    }
+
+    private void setupControlPanel() {
+        headerPanel.getPauseButton().addActionListener(e -> {
+            isPaused = !isPaused;
+            headerPanel.getPauseButton().setText(isPaused ? "RESUME" : "PAUSE");
         });
-        simThread.start();
+        headerPanel.getRegenerateButton().addActionListener(e -> {
+            isPaused = true;
+            loadSimulation("/Users/eyoas.zewd/Amazonia/amazonia-sim/src/main/resources/scenarios/mega_warehouse.json");
+            gridView.setController(controller);
+            gridView.repaint();
+            isPaused = false;
+        });
     }
 
-    // 4. Handle Updates (The Observer Pattern) [cite: 49]
     @Override
     public void propertyChange(PropertyChangeEvent evt) {
         if ("modelUpdate".equals(evt.getPropertyName())) {
-            // System.out.println("UI Received Update!"); // DEBUG
-            // Update UI on the Event Dispatch Thread
             SwingUtilities.invokeLater(() -> {
-                gridView.repaint(); // Redraw grid
-                statsView.updateStats(controller.getTickCount(), controller.getRobots().size());
+                gridView.repaint();
+                int active = (int) controller.getRobots().stream().filter(r -> !r.isIdle()).count();
+                headerPanel.updateMetrics(active, controller.getRobots().size(), (int)evt.getOldValue(), (int)evt.getNewValue());
             });
         }
     }

@@ -1,80 +1,82 @@
 package com.amazonia.model;
 
 import java.awt.Point;
-import java.util.LinkedList;
-import java.util.Queue;
-import java.util.List;
+import java.util.*;
 
 public class Robot extends AbstractAgent {
-    private double batteryLevel = 100.0;
+    private double battery = 100.0;
     private RobotState state = RobotState.IDLE;
-    private Package currentLoad = null;
+    private Package load = null;
     
-    // Pathfinding queue
-    private Queue<Point> currentPath = new LinkedList<>();
+    // Navigation
+    private Queue<Point> path = new LinkedList<>();
+    private Point target = null;
+    private int waitTime = 0;
 
-    public Robot(String id, int startX, int startY) {
-        super(id, startX, startY);
+    public Robot(String id, int x, int y) { 
+        super(id, x, y); 
     }
 
-    /**
-     * The MAIN logic loop for the robot.
-     * This replaces any previous tick() methods.
-     */
     @Override
-    public void tick() {
-        // 1. Check if we have a path to follow
-        if (!currentPath.isEmpty()) {
-            Point nextStep = currentPath.poll();
-            this.x = nextStep.x;
-            this.y = nextStep.y;
-            
-            // Trigger physics
-            move(); 
-            
-            // If we arrived at the last step, we are idle again
-            if (currentPath.isEmpty()) {
-                // Logic for "Arrived" could go here later
+    public void tick(Grid grid, List<Robot> others) {
+        // --- THE FIX IS HERE ---
+        if (state == RobotState.CHARGING) {
+            battery += 2.5; // Charge up 2.5% per tick (4 seconds to full)
+            if (battery >= 100.0) {
+                battery = 100.0;
+                state = RobotState.IDLE; // Auto-wake up when full
             }
         } else {
-            // No path? We are waiting.
-            // In the future, this is where we ask for new tasks.
+            // Normal drain
+            double drain = (load != null) ? 0.05 : 0.02;
+            battery = Math.max(0, battery - drain);
         }
     }
 
-    public void setPath(List<Point> path) {
-        this.currentPath.clear();
-        this.currentPath.addAll(path);
-    }
+    public void move() {
+        // STRICT RULE: If charging, DO NOT MOVE.
+        if (state == RobotState.CHARGING) return;
 
-    public boolean isIdle() {
-        return currentPath.isEmpty();
-    }
-
-    /**
-     * Physics: Drain Battery based on Package Weight
-     */
-    private void move() {
-        double drain = 0.5; // Base cost
-        if (currentLoad != null) {
-            drain += (currentLoad.getWeight() * 0.1); // Heavier = more drain
-        }
-        consumeBattery(drain);
-    }
-
-    // Encapsulation: Battery cannot be set directly
-    private void consumeBattery(double amount) {
-        this.batteryLevel = Math.max(0, this.batteryLevel - amount);
-        if (this.batteryLevel == 0) {
-            this.state = RobotState.CRASHED; // Dead battery
+        if (!path.isEmpty()) {
+            Point p = path.poll();
+            this.x = p.x;
+            this.y = p.y;
+            this.waitTime = 0;
         }
     }
 
-    public void loadPackage(Package p) {
-        this.currentLoad = p;
-        this.state = RobotState.CARRYING;
-    }
+    public void waitOneTick() { this.waitTime++; }
 
-    public double getBatteryLevel() { return batteryLevel; }
+    // --- API ---
+    public void setPath(List<Point> p) { 
+        this.path.clear(); 
+        this.path.addAll(p); 
+        this.waitTime = 0;
+    }
+    
+    public void pickup(Package p) { 
+        this.load = p; 
+        this.state = RobotState.CARRYING; 
+    }
+    
+    public void drop() { 
+        this.load = null; 
+        this.state = RobotState.IDLE; 
+    }
+    
+    public void startCharging() { 
+        this.state = RobotState.CHARGING; 
+        this.path.clear(); // Stop moving
+    }
+    
+    // Getters
+    public boolean isIdle() { return state == RobotState.IDLE && path.isEmpty(); }
+    public boolean isCharging() { return state == RobotState.CHARGING; }
+    public boolean hasLoad() { return load != null; }
+    public double getBatteryLevel() { return battery; }
+    public Point getTarget() { return target; }
+    public void setTarget(Point t) { this.target = t; }
+    public int getWaitTime() { return waitTime; }
     public RobotState getState() { return state; }
+    public Point peekNextStep() { return path.peek(); }
 }

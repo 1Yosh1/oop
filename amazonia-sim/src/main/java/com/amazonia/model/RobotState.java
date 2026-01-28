@@ -4,5 +4,6 @@ public enum RobotState {
     IDLE,       // Blue
     CARRYING,   // Red
     CHARGING,   // Green
-    CRASHED     // Yellow (Debug)
+    CRASHED,
+    STUCK     // Yellow (Debug)
 }
