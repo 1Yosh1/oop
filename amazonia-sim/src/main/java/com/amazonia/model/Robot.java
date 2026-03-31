@@ -79,4 +79,8 @@ public class Robot extends AbstractAgent {
     public int getWaitTime() { return waitTime; }
     public RobotState getState() { return state; }
     public Point peekNextStep() { return path.peek(); }
+
+    public List<Point> getPath() {
+        return new ArrayList<>(path);
+    }
 }

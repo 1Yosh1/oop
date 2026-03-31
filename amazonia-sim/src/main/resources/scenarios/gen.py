@@ -4,10 +4,10 @@ import random
 # --- CONFIGURATION ---
 WIDTH = 70          # Width of the warehouse
 HEIGHT = 60         # Height of the warehouse
-NUM_ROBOTS = 10
-NUM_CHARGERS = 10
-NUM_INBOUND = 5
-NUM_OUTBOUND = 5
+NUM_ROBOTS = 50
+NUM_CHARGERS = 25
+NUM_INBOUND = 10    # Reduced to spread them out
+NUM_OUTBOUND = 10   # Reduced to spread them out
 TARGET_SHELVES = 2000
 
 # Tile Types (Must match your Java Enum exactly)
@@ -23,16 +23,20 @@ def generate_layout():
     grid = [[TYPE_EMPTY for _ in range(HEIGHT)] for _ in range(WIDTH)]
     
     # 2. Place Inbound Docks (Left Wall, spaced out)
+    inbound_y_coords = set()
     inbound_spacing = HEIGHT // (NUM_INBOUND + 1)
     for i in range(NUM_INBOUND):
         y = inbound_spacing * (i + 1)
         grid[0][y] = TYPE_INBOUND
+        inbound_y_coords.add(y)
 
     # 3. Place Outbound Docks (Right Wall, spaced out)
+    outbound_y_coords = set()
     outbound_spacing = HEIGHT // (NUM_OUTBOUND + 1)
     for i in range(NUM_OUTBOUND):
         y = outbound_spacing * (i + 1)
         grid[WIDTH-1][y] = TYPE_OUTBOUND
+        outbound_y_coords.add(y)
 
     # 4. Place Charging Stations (Top Wall)
     # We place them starting at x=5 to avoid dock congestion
@@ -43,7 +47,7 @@ def generate_layout():
 
     # 5. Generate Shelves (The "Pods" Layout)
     # We leave a buffer zone around the edges for the "Highway"
-    buffer_x = 5
+    buffer_x = 10 # Increased to center the shelves
     buffer_y = 5
     
     shelves_placed = 0
@@ -61,7 +65,10 @@ def generate_layout():
             # Horizontal Cross-Street every 6th row (5 shelves, 1 aisle)
             is_horizontal_aisle = (y - buffer_y) % 6 == 5
             
-            if not is_vertical_aisle and not is_horizontal_aisle:
+            # FORCE AISLE IF ALIGNED WITH DOCK
+            is_dock_row = (y in inbound_y_coords) or (y in outbound_y_coords)
+            
+            if not is_vertical_aisle and not is_horizontal_aisle and not is_dock_row:
                 if shelves_placed < TARGET_SHELVES:
                     grid[x][y] = TYPE_SHELF
                     shelves_placed += 1

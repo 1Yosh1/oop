@@ -2,6 +2,7 @@ package com.amazonia;
 
 import com.amazonia.optimizer.GeneticOptimizer;
 import com.amazonia.simulation.WarehouseController;
+import com.amazonia.io.ScenarioWriter;
 
 public class OptimizerRunner {
     public static void main(String[] args) {
@@ -19,7 +20,13 @@ public class OptimizerRunner {
         
         System.out.println("=== Optimization Complete ===");
         System.out.println("Time taken: " + (endTime - startTime) + "ms");
-        System.out.println("Best Layout Found: Energy Used = " + bestController.getTotalEnergyConsumed());
+        
+        if (bestController != null) {
+            System.out.println("Best Layout Found: Energy Used = " + bestController.getTotalEnergyConsumed());
+            ScenarioWriter.saveScenario(bestController, "optimized_layout.json");
+        } else {
+            System.err.println("Optimization failed to produce a result.");
+        }
         
         optimizer.shutdown();
     }

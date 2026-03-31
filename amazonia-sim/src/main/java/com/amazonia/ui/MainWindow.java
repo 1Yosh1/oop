@@ -2,6 +2,8 @@ package com.amazonia.ui;
 
 import com.amazonia.io.ScenarioLoader;
 import com.amazonia.simulation.WarehouseController;
+import com.amazonia.model.Robot;
+import com.amazonia.model.Order;
 import javax.swing.*;
 import java.awt.*;
 import java.beans.PropertyChangeEvent;
@@ -11,21 +13,32 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
     private WarehouseController controller;
     private final WarehousePanel gridView;
     private final HeaderPanel headerPanel;
+    private final SidebarPanel sidebarPanel;
     private final Thread simulationThread;
     private volatile boolean isPaused = false;
+    private final MetricsPanel metricsPanel;
+    private Robot selectedRobot;
 
     public MainWindow() {
-        setTitle("Amazonia Brain v3.0 [Debug Mode]"); // Updated Title
+        setTitle("Amazonia Brain v3.1 [Auto-Correct Active]"); // Updated Title
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
 
         headerPanel = new HeaderPanel();
         add(headerPanel, BorderLayout.NORTH);
 
-        loadSimulation("/Users/eyoas.zewd/Amazonia/amazonia-sim/src/main/resources/scenarios/mega_warehouse.json"); // Or basic_layout.json
+        sidebarPanel = new SidebarPanel();
+        add(sidebarPanel, BorderLayout.EAST);
+
+        loadSimulation();
 
         gridView = new WarehousePanel(controller);
-        add(new JScrollPane(gridView), BorderLayout.CENTER);
+        metricsPanel = new MetricsPanel();
+
+        JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane.addTab("Visual Simulation", new JScrollPane(gridView));
+        tabbedPane.addTab("Live Metrics", metricsPanel);
+        add(tabbedPane, BorderLayout.CENTER);
 
         setupControlPanel();
 
@@ -36,8 +49,9 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
                     if (!isPaused && controller != null) {
                         controller.tick();
                     }
-                    // INCREASED SPEED: 50ms = 20 FPS (Smoother)
-                    Thread.sleep(50); 
+                    // Dynamic Speed Control
+                    int speed = sidebarPanel.getSpeedSlider().getValue();
+                    Thread.sleep(1000 / Math.max(1, speed)); 
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
@@ -50,16 +64,17 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
         setVisible(true);
     }
 
-    private void loadSimulation(String path) {
-        try {
-            System.out.println("Loading: " + path);
-            this.controller = ScenarioLoader.loadScenario(path);
-        } catch (Exception e) {
-            System.err.println("Load Failed. Using Default.");
-            this.controller = new WarehouseController(60, 40); 
-            this.controller.startSimulation(50); 
-        }
-        if (this.controller != null) this.controller.addObserver(this);
+    private void loadSimulation() {
+        // These constants should match the scenario being loaded (from gen.py)
+        final int SCENARIO_WIDTH = 70;
+        final int SCENARIO_HEIGHT = 60;
+        final int DEFAULT_ROBOT_COUNT = 10; // Fallback if scenario has no robots
+
+        // Create a new controller. The controller's startSimulation method
+        // is now responsible for loading the scenario file internally.
+        this.controller = new WarehouseController(SCENARIO_WIDTH, SCENARIO_HEIGHT);
+        this.controller.startSimulation(DEFAULT_ROBOT_COUNT);
+        this.controller.addObserver(this);
     }
 
     private void setupControlPanel() {
@@ -69,11 +84,21 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
         });
         headerPanel.getRegenerateButton().addActionListener(e -> {
             isPaused = true;
-            loadSimulation("/Users/eyoas.zewd/Amazonia/amazonia-sim/src/main/resources/scenarios/mega_warehouse.json");
+            loadSimulation();
+            selectedRobot = null; // Clear selection on reset
             gridView.setController(controller);
             gridView.repaint();
             isPaused = false;
         });
+    }
+
+    private void updateSidebar() {
+        if (selectedRobot != null) {
+            Order o = controller.getOrderForRobot(selectedRobot.getId());
+            sidebarPanel.updateSelection(selectedRobot, o);
+        } else {
+            sidebarPanel.updateSelection(null, null);
+        }
     }
 
     @Override
@@ -83,6 +108,31 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
                 gridView.repaint();
                 int active = (int) controller.getRobots().stream().filter(r -> !r.isIdle()).count();
                 headerPanel.updateMetrics(active, controller.getRobots().size(), (int)evt.getOldValue(), (int)evt.getNewValue());
+                updateSidebar();
+                metricsPanel.updateTable(controller.getMetricsCollector().getHistory());
+            });
+        }
+    }
+
+    private void loadSimulation() {
+        // ... existing code ...
+        // These constants should match the scenario being loaded (from gen.py)
+        final int SCENARIO_WIDTH = 70;
+        final int SCENARIO_HEIGHT = 60;
+        final int DEFAULT_ROBOT_COUNT = 10; // Fallback if scenario has no robots
+
+        // Create a new controller. The controller's startSimulation method
+        // is now responsible for loading the scenario file internally.
+        this.controller = new WarehouseController(SCENARIO_WIDTH, SCENARIO_HEIGHT);
+        this.controller.startSimulation(DEFAULT_ROBOT_COUNT);
+        this.controller.addObserver(this);
+        
+        // Wire up selection listener
+        if (gridView != null) {
+            gridView.setSelectionListener(r -> {
+                this.selectedRobot = r;
+                gridView.setSelectedRobot(r);
+                updateSidebar();
             });
         }
     }

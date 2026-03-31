@@ -4,16 +4,60 @@ import com.amazonia.model.Grid;
 import com.amazonia.model.TileType;
 import java.awt.Point;
 import java.util.*;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 
 public class HighwayStrategy {
+    private Map<Point, List<Point>> staticValidMoves = new HashMap<>();
+    private boolean initialized = false;
+
+    /**
+     * Analyzes the grid to build a static traffic graph.
+     * Detects aisles and enforces one-way rules automatically based on layout.
+     */
+    public void analyzeMap(Grid grid) {
+        staticValidMoves.clear();
+        int width = grid.getWidth();
+        int height = grid.getHeight();
+
+        // 1. Identify Storage Columns (Columns containing shelves)
+        boolean[] isStorageColumn = new boolean[width];
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (grid.getTile(x, y) == TileType.SHELF) {
+                    isStorageColumn[x] = true;
+                    break;
+                }
+            }
+        }
+
+        // 2. Build the Traffic Graph
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (grid.getTile(x, y) == TileType.SHELF) continue;
+
+                Point current = new Point(x, y);
+                List<Point> moves = new ArrayList<>();
+                
+                // Check 4 directions
+                addIfValid(current, x, y-1, grid, moves, isStorageColumn); // North
+                addIfValid(current, x, y+1, grid, moves, isStorageColumn); // South
+                addIfValid(current, x+1, y, grid, moves, isStorageColumn); // East
+                addIfValid(current, x-1, y, grid, moves, isStorageColumn); // West
+                
+                staticValidMoves.put(current, moves);
+            }
+        }
+        initialized = true;
+        System.out.println("✅ BRAIN: Map Analyzed. Traffic Graph Built.");
+    }
 
     /**
      * Calculates a path that respects "One-Way" warehouse traffic rules.
-     * Rule 1: Even Columns -> SOUTH only.
-     * Rule 2: Odd Columns -> NORTH only.
-     * Rule 3: Cross-Streets (Every 5th Row) -> EAST/WEST allowed.
+     * Uses A* with congestion awareness.
      */
-    public List<Point> computeHighwayPath(Point start, Point end, Grid grid, Set<Point> obstacles) {
+    public List<Point> computeHighwayPath(Point start, Point end, Grid grid, Set<Point> obstacles, BiPredicate<Point, Long> isReserved, BiFunction<Point, Long, Integer> congestionCost, long startTime) {
+        if (!initialized) analyzeMap(grid); // Lazy init if needed
         if (start.equals(end)) return new ArrayList<>();
 
         // Priority Queue for A* (Cost + Heuristic)
@@ -21,7 +65,7 @@ public class HighwayStrategy {
         Map<Point, Integer> gScore = new HashMap<>();
         Map<Point, Point> cameFrom = new HashMap<>();
 
-        openSet.add(new Node(start, 0, start.distance(end)));
+        openSet.add(new Node(start, 0, manhattanDistance(start, end)));
         gScore.put(start, 0);
 
         while (!openSet.isEmpty()) {
@@ -31,61 +75,54 @@ public class HighwayStrategy {
             if (currPt.equals(end)) return reconstructPath(cameFrom, end);
 
             // Get valid neighbors based on HIGHWAY RULES
-            for (Point next : getValidMoves(currPt, grid)) {
-                if (obstacles.contains(next) && !next.equals(end)) continue;
+            List<Point> neighbors = staticValidMoves.getOrDefault(currPt, Collections.emptyList());
+            
+            for (Point next : neighbors) {
+                // CONGESTION AWARENESS:
+                // If a tile is occupied by another robot (obstacle), add a high penalty cost (50)
+                // instead of treating it as a wall. This encourages routing around jams.
+                int congestionPenalty = obstacles.contains(next) && !next.equals(end) ? 50 : 0;
+                
+                long arrivalTime = startTime + gScore.get(currPt) + 1;
 
-                int newG = gScore.get(currPt) + 1;
+                // RESERVATION CHECK:
+                // If the tile is reserved at the time we would arrive, it's a hard block.
+                if (isReserved.test(next, arrivalTime)) continue;
+                
+                // PREDICTIVE CONGESTION (Soft Penalty)
+                int predictivePenalty = congestionCost.apply(next, arrivalTime);
+                
+                int newG = gScore.get(currPt) + 1 + congestionPenalty + predictivePenalty;
+                
                 if (newG < gScore.getOrDefault(next, Integer.MAX_VALUE)) {
                     gScore.put(next, newG);
                     cameFrom.put(next, currPt);
-                    openSet.add(new Node(next, newG, next.distance(end)));
+                    openSet.add(new Node(next, newG, manhattanDistance(next, end)));
                 }
             }
         }
         return new ArrayList<>(); // No path found
     }
 
-    private List<Point> getValidMoves(Point p, Grid grid) {
-        List<Point> moves = new ArrayList<>();
-        int x = p.x;
-        int y = p.y;
+    private void addIfValid(Point from, int toX, int toY, Grid grid, List<Point> moves, boolean[] isStorageCol) {
+        if (!grid.isValid(toX, toY)) return;
+        if (grid.getTile(toX, toY) == TileType.SHELF) return;
 
-        // --- THE KIVA RULES ---
+        // DYNAMIC TRAFFIC RULES
+        // 1. Is this an Aisle? (An empty column adjacent to a storage column)
+        boolean isAisle = !isStorageCol[from.x] && 
+                          ((from.x > 0 && isStorageCol[from.x-1]) || (from.x < grid.getWidth()-1 && isStorageCol[from.x+1]));
         
-        // 1. VERTICAL HIGHWAYS
-        // If X is Even, you can go DOWN (South)
-        if (x % 2 == 0) addMove(moves, x, y + 1, grid);
-        // If X is Odd, you can go UP (North)
-        else addMove(moves, x, y - 1, grid);
-
-        // 2. HORIZONTAL CROSS-STREETS (Every 3rd row)
-        // Allows changing lanes
-        if (y % 3 == 0 || y == 0 || y == grid.getHeight() - 1) {
-            addMove(moves, x + 1, y, grid); // East
-            addMove(moves, x - 1, y, grid); // West
+        if (isAisle) {
+            // Enforce One-Way Traffic in Aisles
+            // Even columns go SOUTH, Odd columns go NORTH
+            boolean southbound = (from.x % 2 == 0);
+            
+            if (southbound && toY < from.y) return; // Block North
+            if (!southbound && toY > from.y) return; // Block South
         }
-
-        // 3. TARGET EXCEPTION
-        // If you are in a shelf zone/dock, you can move in any direction 
-        // to get out of the parking spot
-        TileType type = grid.getTile(x, y);
-        if (type == TileType.INBOUND_DOCK || type == TileType.SHELF || type == TileType.CHARGING_STATION) {
-            addMove(moves, x + 1, y, grid);
-            addMove(moves, x - 1, y, grid);
-            addMove(moves, x, y + 1, grid);
-            addMove(moves, x, y - 1, grid);
-        }
-
-        return moves;
-    }
-
-    private void addMove(List<Point> moves, int x, int y, Grid grid) {
-        if (grid.isValid(x, y)) {
-            // Don't walk through shelves unless it's the target (logic handled by caller)
-            if (grid.getTile(x, y) != TileType.SHELF) {
-                moves.add(new Point(x, y));
-            }
-        }
+        
+        moves.add(new Point(toX, toY));
     }
 
     private List<Point> reconstructPath(Map<Point, Point> cameFrom, Point current) {
@@ -96,6 +133,10 @@ public class HighwayStrategy {
         }
         Collections.reverse(path);
         return path;
+    }
+
+    private int manhattanDistance(Point a, Point b) {
+        return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     }
 
     private static class Node {

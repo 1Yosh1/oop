@@ -15,7 +15,8 @@ public class Order implements Comparable<Order> {
     private final Package pkg;
     private final Type type;
     private Point targetLocation; // Assigned by Controller later
-    private final long timestamp;
+    private Point finalDestination; // For outbound orders
+    private final long timestamp;    
 
     public Order(String id, String customer, String address, String item, Package pkg, Type type) {
         this.id = id;
@@ -34,6 +35,9 @@ public class Order implements Comparable<Order> {
     public Package getPackage() { return pkg; }
     public Point getLocation() { return targetLocation; }
     public Type getType() { return type; }
+    public String getItemDescription() { return itemDescription; }
+    public void setFinalDestination(Point p) { this.finalDestination = p; }
+    public Point getFinalDestination() { return finalDestination; }
     public String getDetails() { return itemDescription + " for " + customer; }
 
     @Override
