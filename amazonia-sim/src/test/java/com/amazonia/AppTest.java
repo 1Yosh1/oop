@@ -1,20 +1,12 @@
 package com.amazonia;
 
-import static org.junit.Assert.assertTrue;
-
 import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
 
-/**
- * Unit test for simple App.
- */
-public class AppTest 
-{
-    /**
-     * Rigorous Test :-)
-     */
+public class AppTest {
     @Test
-    public void shouldAnswerWithTrue()
-    {
-        assertTrue( true );
+    @org.junit.jupiter.api.Test
+    public void testBoth() {
+        Assertions.assertTrue(true);
     }
 }

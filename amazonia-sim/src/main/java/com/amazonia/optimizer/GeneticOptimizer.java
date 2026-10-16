@@ -1,116 +1,191 @@
 package com.amazonia.optimizer;
 
-import com.amazonia.model.*;
-import com.amazonia.simulation.*;
+import com.amazonia.model.Robot;
+import com.amazonia.simulation.MetricsCollector;
+import com.amazonia.simulation.WarehouseController;
+
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.util.*;
 import java.util.concurrent.*;
-import java.awt.Point;
 
 public class GeneticOptimizer {
-    private static final int POPULATION_SIZE = 20;
-    private static final int GENERATIONS = 10;
-    private static final int SIM_TICKS = 1000; // 1000 ticks per test
+    public static final int POPULATION_SIZE = 20;
+    public static final int DEFAULT_GENERATIONS = 10;
+    public static final int SIM_TICKS = 150;
+    public static final int TOP_SELECTION = 5;
+
+    // Fitness weights
+    public static final double W1_DELIVERY = 100.0;
+    public static final double W2_STORAGE = 10.0;
+    public static final double W3_LATENCY = 1.0;
+    public static final double W4_TRAFFIC_WAIT = 5.0;
+    public static final double W5_ENERGY = 50.0; // Dead battery penalty
 
     private final ExecutorService pool;
+    private double bestFitness = Double.NEGATIVE_INFINITY;
+    private LayoutChromosome bestChromosome = null;
 
     public GeneticOptimizer() {
-        // Use 8 threads (or available cores) for parallel simulation [cite: 192]
-        this.pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
+        this.pool = Executors.newFixedThreadPool(8);
     }
 
     public WarehouseController findBestConfiguration(int width, int height, int robotCount) {
-        List<WarehouseController> population = initializePopulation(width, height, robotCount);
-
-        for (int gen = 0; gen < GENERATIONS; gen++) {
-            System.out.println("Generation " + (gen + 1) + " Evolving...");
-            
-            // 1. Evaluate all layouts in parallel
-            Map<WarehouseController, Double> scores = evaluatePopulation(population);
-            
-            // 2. Sort by Score (High to Low)
-            List<WarehouseController> ranked = new ArrayList<>(scores.keySet());
-            ranked.sort((a, b) -> Double.compare(scores.get(b), scores.get(a)));
-
-            // Print best of generation
-            System.out.println("  > Best Score: " + scores.get(ranked.get(0)));
-
-            // 3. Selection: Keep top 5 (Elitism) [cite: 181]
-            List<WarehouseController> survivors = ranked.subList(0, Math.min(5, ranked.size()));
-
-            // 4. Crossover & Mutation (Refill population)
-            if (gen < GENERATIONS - 1) {
-                population = breedNextGeneration(survivors, width, height, robotCount);
-            } else {
-                return ranked.get(0); // Return the winner
-            }
-        }
-        return population.get(0);
+        return findBestConfiguration(width, height, robotCount, DEFAULT_GENERATIONS);
     }
 
-    private List<WarehouseController> initializePopulation(int w, int h, int r) {
-        List<WarehouseController> pop = new ArrayList<>();
+    public WarehouseController findBestConfiguration(int width, int height, int robotCount, int generations) {
+        int numShelves = Math.max(20, Math.min(80, (width * height) / 50));
+        int numChargers = Math.max(4, Math.min(20, (width * height) / 250));
+
+        List<LayoutChromosome> population = initializePopulation(width, height, numShelves, numChargers);
+        Random rand = new Random();
+
+        for (int gen = 0; gen < generations; gen++) {
+            System.out.println("Generation " + (gen + 1) + "/" + generations + " evaluating layouts...");
+
+            evaluatePopulation(population, robotCount);
+            Collections.sort(population);
+
+            LayoutChromosome genBest = population.get(0);
+            if (genBest.getFitness() > bestFitness) {
+                bestFitness = genBest.getFitness();
+                bestChromosome = genBest.copy();
+            }
+
+            System.out.printf("  > Best Score: %.2f [Deliveries: %d, Storage: %d, Wait: %d, Dead: %d]%n",
+                    genBest.getFitness(), genBest.getDeliveries(), genBest.getStorage(),
+                    genBest.getWaitTicks(), genBest.getDeadBatteries());
+
+            if (gen < generations - 1) {
+                population = breedNextGeneration(population, width, height, rand);
+            }
+        }
+
+        if (bestChromosome == null && !population.isEmpty()) {
+            bestChromosome = population.get(0);
+            bestFitness = bestChromosome.getFitness();
+        }
+
+        return bestChromosome != null ? bestChromosome.buildController(robotCount) : null;
+    }
+
+    private List<LayoutChromosome> initializePopulation(int w, int h, int numShelves, int numChargers) {
+        List<LayoutChromosome> pop = new ArrayList<>(POPULATION_SIZE);
+        Random rand = new Random();
         for (int i = 0; i < POPULATION_SIZE; i++) {
-            pop.add(createRandomLayout(w, h, r));
+            pop.add(LayoutChromosome.createRandom(w, h, numShelves, numChargers, rand));
         }
         return pop;
     }
 
-    private WarehouseController createRandomLayout(int w, int h, int r) {
-        WarehouseController wc = new WarehouseController(w, h, r);
-        Grid g = wc.getGrid();
-        Random rand = new Random();
-
-        // Randomly place 20 shelves
-        for (int i = 0; i < 20; i++) {
-            g.setTile(rand.nextInt(w), rand.nextInt(h), TileType.SHELF);
-        }
-        return wc;
-    }
-
-    private Map<WarehouseController, Double> evaluatePopulation(List<WarehouseController> pop) {
-        Map<WarehouseController, Double> results = new ConcurrentHashMap<>();
+    private void evaluatePopulation(List<LayoutChromosome> pop, int robotCount) {
         List<Callable<Void>> tasks = new ArrayList<>();
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        PrintStream nullOut = new PrintStream(OutputStream.nullOutputStream());
 
-        for (WarehouseController wc : pop) {
+        for (LayoutChromosome chromosome : pop) {
             tasks.add(() -> {
-                // Headless Simulation Loop
-                for (int i = 0; i < SIM_TICKS; i++) {
-                    wc.tick();
-                }
-                // Calculate Score: Energy Efficiency (Minimize Energy)
-                // In a real app, we'd use (PackagesDelivered / Energy)
-                // For now, let's just minimize Energy usage as a proxy
-                double energy = wc.getTotalEnergyConsumed();
-                double score = 1000.0 / (energy + 1.0); // Higher is better
-                results.put(wc, score);
+                evaluateChromosome(chromosome, robotCount);
                 return null;
             });
         }
 
         try {
+            System.setOut(nullOut);
+            System.setErr(nullOut);
             pool.invokeAll(tasks);
         } catch (InterruptedException e) {
-            e.printStackTrace();
+            Thread.currentThread().interrupt();
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
         }
-        return results;
     }
 
-    private List<WarehouseController> breedNextGeneration(List<WarehouseController> parents, int w, int h, int r) {
-        List<WarehouseController> nextGen = new ArrayList<>(parents);
-        Random rand = new Random();
+    private void evaluateChromosome(LayoutChromosome chrom, int robotCount) {
+        try {
+            WarehouseController wc = chrom.buildController(robotCount);
+            long totalWait = 0;
 
-        // Fill remaining slots with mutated children
+            for (int tick = 0; tick < SIM_TICKS; tick++) {
+                wc.tick();
+                for (Robot r : wc.getRobots()) {
+                    if (r.getWaitTime() > 0) {
+                        totalWait++;
+                    }
+                }
+            }
+
+            long deliveries = wc.getMetricsCollector().getHistory().stream()
+                    .filter(e -> e.type() == MetricsCollector.EventType.OUTBOUND_DELIVERED)
+                    .count();
+
+            long storage = wc.getMetricsCollector().getHistory().stream()
+                    .filter(e -> e.type() == MetricsCollector.EventType.INBOUND_STORED)
+                    .count();
+
+            long latency = wc.getTickCount();
+
+            long deadBatteries = wc.getRobots().stream()
+                    .filter(r -> r.getBatteryLevel() <= 0.001)
+                    .count();
+
+            double reward = (W1_DELIVERY * deliveries)
+                    + (W2_STORAGE * storage)
+                    - (W3_LATENCY * latency)
+                    - (W4_TRAFFIC_WAIT * totalWait)
+                    - (W5_ENERGY * deadBatteries);
+
+            chrom.setFitness(reward);
+            chrom.setDeliveries(deliveries);
+            chrom.setStorage(storage);
+            chrom.setLatency(latency);
+            chrom.setWaitTicks(totalWait);
+            chrom.setDeadBatteries(deadBatteries);
+        } catch (Exception e) {
+            chrom.setFitness(-999999.0);
+        }
+    }
+
+    private List<LayoutChromosome> breedNextGeneration(List<LayoutChromosome> sortedPop, int w, int h, Random rand) {
+        List<LayoutChromosome> survivors = sortedPop.subList(0, Math.min(TOP_SELECTION, sortedPop.size()));
+        List<LayoutChromosome> nextGen = new ArrayList<>(POPULATION_SIZE);
+
+        for (LayoutChromosome elite : survivors) {
+            nextGen.add(elite.copy());
+        }
+
         while (nextGen.size() < POPULATION_SIZE) {
-            WarehouseController parent = parents.get(rand.nextInt(parents.size()));
-            WarehouseController child = createRandomLayout(w, h, r); 
-            // Real GA would mix coordinates here. 
-            // For simplicity, we add a new random variant.
+            LayoutChromosome parent1 = survivors.get(rand.nextInt(survivors.size()));
+            LayoutChromosome parent2 = survivors.get(rand.nextInt(survivors.size()));
+
+            LayoutChromosome child = LayoutChromosome.crossover(parent1, parent2, rand);
+            child.mutate(rand, 0.15);
             nextGen.add(child);
         }
+
         return nextGen;
     }
-    
+
+    public double getBestFitness() {
+        return bestFitness;
+    }
+
+    public LayoutChromosome getBestChromosome() {
+        return bestChromosome;
+    }
+
     public void shutdown() {
         pool.shutdown();
+        try {
+            if (!pool.awaitTermination(3, TimeUnit.SECONDS)) {
+                pool.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 }

@@ -49,7 +49,7 @@ public class MetricsPanel extends JPanel {
                 e.orderId(),
                 e.itemDesc(),
                 String.format("%.2f", e.weight()),
-                e.location().x + "," + e.location().y,
+                e.location() != null ? (e.location().x + "," + e.location().y) : "N/A",
                 e.robotId()
             };
             tableModel.addRow(row);

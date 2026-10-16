@@ -6,106 +6,75 @@ import java.awt.*;
 public class HeaderPanel extends JPanel {
     private JLabel activeRobotsVal;
     private JLabel throughputVal;
+    private JLabel ordersSecVal;
     private JLabel efficiencyVal;
-    
-    // Control Buttons
-    private JButton pauseButton;
-    private JButton regenerateButton;
 
     public HeaderPanel() {
         setLayout(new BorderLayout());
-        setBackground(new Color(30, 30, 30));
-        setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+        setBackground(DarkTheme.BG_PANEL);
+        setBorder(BorderFactory.createEmptyBorder(10, 15, 10, 15));
 
-        // 1. LEFT: Title
-        JLabel title = new JLabel("WAREHOUSE OS");
-        title.setForeground(Color.WHITE);
-        title.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        
-        JLabel status = new JLabel("• SYSTEM ONLINE");
-        status.setForeground(new Color(46, 204, 113));
-        status.setFont(new Font("Segoe UI", Font.PLAIN, 10));
-        
-        JPanel leftPanel = new JPanel(new GridLayout(2, 1));
+        // 1. LEFT: System Title & Status
+        JLabel title = new JLabel("AMAZONIA SIMULATION");
+        title.setForeground(DarkTheme.TEXT_HEADER);
+        title.setFont(DarkTheme.FONT_TITLE);
+
+        JLabel status = new JLabel("• SYSTEM OPERATIONAL");
+        status.setForeground(DarkTheme.ACCENT_GREEN);
+        status.setFont(DarkTheme.FONT_SMALL);
+
+        JPanel leftPanel = new JPanel();
+        leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
         leftPanel.setOpaque(false);
         leftPanel.add(title);
+        leftPanel.add(Box.createRigidArea(new Dimension(0, 3)));
         leftPanel.add(status);
 
-        // 2. CENTER: Metrics
-        JPanel metricsPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 40, 0));
+        // 2. CENTER/RIGHT: Key Metric Cards
+        JPanel metricsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 25, 0));
         metricsPanel.setOpaque(false);
-        
-        activeRobotsVal = createMetric(metricsPanel, "ACTIVE ROBOTS", "0/0");
+
+        activeRobotsVal = createMetric(metricsPanel, "ACTIVE FLEET", "0/0");
         throughputVal = createMetric(metricsPanel, "THROUGHPUT", "0 items");
+        ordersSecVal = createMetric(metricsPanel, "RATE", "0.00 /s");
         efficiencyVal = createMetric(metricsPanel, "PENDING", "0");
 
-        // 3. RIGHT: Controls
-        JPanel controlPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        controlPanel.setOpaque(false);
-
-        // Pause Button
-        pauseButton = new JButton("PAUSE");
-        styleButton(pauseButton, new Color(52, 152, 219));
-        
-        // Regenerate Button (The missing piece!)
-        regenerateButton = new JButton("↻ REGENERATE");
-        styleButton(regenerateButton, new Color(149, 165, 166));
-
-        controlPanel.add(pauseButton);
-        controlPanel.add(regenerateButton);
-
-        // Assemble Header
         add(leftPanel, BorderLayout.WEST);
-        add(metricsPanel, BorderLayout.CENTER);
-        add(controlPanel, BorderLayout.EAST);
+        add(metricsPanel, BorderLayout.EAST);
     }
 
     private JLabel createMetric(JPanel parent, String label, String initialValue) {
         JPanel p = new JPanel(new BorderLayout());
         p.setOpaque(false);
-        
+
         JLabel lbl = new JLabel(label);
-        lbl.setForeground(Color.GRAY);
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 9));
+        lbl.setForeground(DarkTheme.TEXT_MUTED);
+        lbl.setFont(DarkTheme.FONT_LABEL);
         lbl.setHorizontalAlignment(SwingConstants.CENTER);
-        
+
         JLabel val = new JLabel(initialValue);
-        val.setForeground(Color.WHITE);
-        val.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        val.setForeground(DarkTheme.TEXT_HEADER);
+        val.setFont(DarkTheme.FONT_TITLE);
         val.setHorizontalAlignment(SwingConstants.CENTER);
-        
+
         p.add(lbl, BorderLayout.NORTH);
         p.add(val, BorderLayout.CENTER);
         parent.add(p);
-        
         return val;
     }
-    
-    private void styleButton(JButton btn, Color bg) {
-        btn.setBackground(bg);
-        btn.setForeground(Color.WHITE);
-        btn.setFocusPainted(false);
-        btn.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        btn.setBorder(BorderFactory.createEmptyBorder(5, 15, 5, 15));
-        btn.setOpaque(true);
-        // Mac UI Fix
-        btn.setBorderPainted(false); 
-    }
 
-    // --- API for MainWindow ---
-    
     public void updateMetrics(int active, int total, int completed, int pending) {
         activeRobotsVal.setText(active + "/" + total);
-        throughputVal.setText(completed + " done");
-        
-        // Make pending red if backlog is huge
+        throughputVal.setText(completed + " items");
         efficiencyVal.setText(pending + " pending");
-        if (pending > 100) efficiencyVal.setForeground(new Color(52, 152, 219)); // Blue
-        else efficiencyVal.setForeground(Color.WHITE);
+        if (pending > 100) {
+            efficiencyVal.setForeground(DarkTheme.ACCENT_RED);
+        } else {
+            efficiencyVal.setForeground(DarkTheme.TEXT_HEADER);
+        }
     }
 
-    public JButton getPauseButton() { return pauseButton; }
-    
-    // THIS IS THE METHOD THAT WAS MISSING
-    public JButton getRegenerateButton() { return regenerateButton; }
+    public void updateRate(double ordersPerSec) {
+        ordersSecVal.setText(String.format("%.2f /s", ordersPerSec));
+    }
 }

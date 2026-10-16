@@ -1,2 +1,6 @@
 target/
 .vscode/
+
+.DS_Store
+graphify-out/
+warehouse_metrics.csv

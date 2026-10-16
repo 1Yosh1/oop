@@ -141,6 +141,13 @@ public class TrafficManager {
                 Point chargerLocation = new Point(r.getX(), r.getY());
                 if (reservedResources.remove(chargerLocation)) {
                      System.out.println("🔋 CHARGED: " + r.getId() + " is full. Leaving charger " + chargerLocation);
+                     controller.getMetricsCollector().logSystem(
+                         controller.getTickCount(), 
+                         MetricsCollector.EventType.CHARGING_COMPLETED, 
+                         "Charged 100%", 
+                         chargerLocation, 
+                         r.getId()
+                     );
                      sendToParking(r);
                 }
             }
@@ -180,7 +187,6 @@ public class TrafficManager {
             List<Point> path = highwayManager.computeHighwayPath(currentPos, o.getLocation(), grid, Collections.emptySet(), (p, t) -> controller.isReserved(p, t), (p, t) -> controller.getCongestionPenalty(p, t), controller.getTickCount());
             
             if (!path.isEmpty()) {
-                reservedResources.remove(currentPos); 
                 r.setPath(path);
                 controller.reservePath(path, controller.getTickCount());
                 r.setTarget(o.getLocation()); 
@@ -206,7 +212,11 @@ public class TrafficManager {
             controller.incrementOrdersCompleted();
             controller.getMetricsCollector().log(controller.getTickCount(), MetricsCollector.EventType.INBOUND_STORED, o, o.getLocation(), r.getId());
             System.out.println("✅ COMPLETED (IN): " + r.getId() + " stored " + o.getItemDescription() + " at " + o.getLocation());
-            sendToParking(r);
+            if (r.getBatteryLevel() < 40.0) {
+                controller.sendRobotToCharge(r);
+            } else {
+                sendToParking(r);
+            }
         }
     }
 
@@ -261,8 +271,13 @@ public class TrafficManager {
             r.setTarget(null);
             controller.incrementOrdersCompleted();
             controller.getMetricsCollector().log(controller.getTickCount(), MetricsCollector.EventType.OUTBOUND_DELIVERED, o, target, r.getId());
+            controller.getDockDispatcher().completeDockUsage(target);
             System.out.println("✅ COMPLETED (OUT): " + r.getId() + " delivered " + o.getItemDescription() + " to " + target);
-            sendToParking(r);
+            if (r.getBatteryLevel() < 40.0) {
+                controller.sendRobotToCharge(r);
+            } else {
+                sendToParking(r);
+            }
         }
     }
 
@@ -274,6 +289,13 @@ public class TrafficManager {
             TileType targetType = grid.getTile(target.x, target.y);
             if (targetType == TileType.CHARGING_STATION) {
                 r.startCharging();
+                controller.getMetricsCollector().logSystem(
+                    controller.getTickCount(),
+                    MetricsCollector.EventType.CHARGING_STARTED,
+                    "Charging at " + target.x + "," + target.y,
+                    target,
+                    r.getId()
+                );
                 System.out.println("⚡️ CHARGING: " + r.getId() + " at " + target);
             } else {
                 reservedResources.remove(target); 
@@ -313,4 +335,31 @@ public class TrafficManager {
         if (r.getTarget() != null) return 2;               // Active Priority
         return 1;                                          // Yield to others
     }
+
+    public boolean assignRoute(Robot worker, Point destination) {
+        List<Point> path = highwayManager.computeHighwayPath(
+            new Point(worker.getX(), worker.getY()), destination, controller.getGrid(), Collections.emptySet(),
+            (p, t) -> controller.isReserved(p, t),
+            (p, t) -> controller.getCongestionPenalty(p, t),
+            controller.getTickCount()
+        );
+        if (!path.isEmpty()) {
+            worker.setPath(path);
+            worker.setTarget(destination);
+            controller.reservePath(path, controller.getTickCount());
+            return true;
+        }
+        return false;
+    }
+
+    public boolean canReach(Point start, Point destination) {
+        List<Point> path = highwayManager.computeHighwayPath(
+            start, destination, controller.getGrid(), Collections.emptySet(),
+            (p, t) -> controller.isReserved(p, t),
+            (p, t) -> controller.getCongestionPenalty(p, t),
+            controller.getTickCount()
+        );
+        return !path.isEmpty();
+    }
+
 }

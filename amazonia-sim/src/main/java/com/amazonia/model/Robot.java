@@ -19,7 +19,8 @@ public class Robot extends AbstractAgent {
 
     @Override
     public void tick(Grid grid, List<Robot> others) {
-        // --- THE FIX IS HERE ---
+        if (state == RobotState.CRASHED) return;
+
         if (state == RobotState.CHARGING) {
             battery += 2.5; // Charge up 2.5% per tick (4 seconds to full)
             if (battery >= 100.0) {
@@ -27,15 +28,23 @@ public class Robot extends AbstractAgent {
                 state = RobotState.IDLE; // Auto-wake up when full
             }
         } else {
-            // Normal drain
-            double drain = (load != null) ? 0.05 : 0.02;
-            battery = Math.max(0, battery - drain);
+            // Drain battery proportional to Package weight
+            double drain = 0.0;
+            if (!path.isEmpty() || load != null) {
+                drain = 0.02;
+                if (load != null) {
+                    drain += load.getWeight() * 0.005;
+                }
+            }
+            if (drain > 0.0) {
+                drainBattery(drain);
+            }
         }
     }
 
     public void move() {
-        // STRICT RULE: If charging, DO NOT MOVE.
-        if (state == RobotState.CHARGING) return;
+        // STRICT RULE: If charging or dead, DO NOT MOVE.
+        if (state == RobotState.CHARGING || state == RobotState.CRASHED) return;
 
         if (!path.isEmpty()) {
             Point p = path.poll();
@@ -47,6 +56,50 @@ public class Robot extends AbstractAgent {
 
     public void waitOneTick() { this.waitTime++; }
 
+    // --- Battery Physics ---
+    public void drainBattery(double amount) {
+        battery = Math.max(0.0, battery - amount);
+        if (battery <= 0.0) {
+            battery = 0.0;
+            state = RobotState.CRASHED;
+            throw new BatteryDepletedException("Robot " + id + " battery depleted!");
+        }
+    }
+
+    public void setBatteryLevel(double level) {
+        this.battery = Math.max(0.0, Math.min(100.0, level));
+        if (this.battery <= 0.0) {
+            state = RobotState.CRASHED;
+            throw new BatteryDepletedException("Robot " + id + " battery depleted!");
+        }
+    }
+
+    // --- Fulfillment State Machine Transitions ---
+    public void startReceiving(Point dock) {
+        this.state = RobotState.RECEIVING;
+        this.target = dock;
+    }
+
+    public void startStowing(Point shelf) {
+        this.state = RobotState.STOWING;
+        this.target = shelf;
+    }
+
+    public void startPicking(Point shelf) {
+        this.state = RobotState.PICKING;
+        this.target = shelf;
+    }
+
+    public void startShipping(Point dock) {
+        this.state = RobotState.SHIPPING;
+        this.target = dock;
+    }
+
+    public void startCharging() { 
+        this.state = RobotState.CHARGING; 
+        this.path.clear(); // Stop moving
+    }
+
     // --- API ---
     public void setPath(List<Point> p) { 
         this.path.clear(); 
@@ -56,28 +109,37 @@ public class Robot extends AbstractAgent {
     
     public void pickup(Package p) { 
         this.load = p; 
-        this.state = RobotState.CARRYING; 
+        if (this.state != RobotState.STOWING && this.state != RobotState.SHIPPING) {
+            this.state = RobotState.CARRYING; 
+        }
     }
     
-    public void drop() { 
+    public Package drop() { 
+        Package dropped = this.load;
         this.load = null; 
         this.state = RobotState.IDLE; 
+        return dropped;
     }
     
-    public void startCharging() { 
-        this.state = RobotState.CHARGING; 
-        this.path.clear(); // Stop moving
-    }
-    
-    // Getters
+    // Getters and Setters
     public boolean isIdle() { return state == RobotState.IDLE && path.isEmpty(); }
     public boolean isCharging() { return state == RobotState.CHARGING; }
     public boolean hasLoad() { return load != null; }
+    public Package getLoad() { return load; }
     public double getBatteryLevel() { return battery; }
     public Point getTarget() { return target; }
     public void setTarget(Point t) { this.target = t; }
     public int getWaitTime() { return waitTime; }
     public RobotState getState() { return state; }
+    public void setState(RobotState state) { this.state = state; }
+    public boolean isStuck() { return state == RobotState.STUCK; }
+    public void setStuck(boolean stuck) {
+        if (stuck) {
+            this.state = RobotState.STUCK;
+        } else if (this.state == RobotState.STUCK) {
+            this.state = (load != null ? RobotState.CARRYING : RobotState.IDLE);
+        }
+    }
     public Point peekNextStep() { return path.peek(); }
 
     public List<Point> getPath() {
