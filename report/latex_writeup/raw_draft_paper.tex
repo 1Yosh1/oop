@@ -1,0 +1,76 @@
+\documentclass{article} % For LaTeX2e
+\usepackage{iclr2025_conference,times}
+\iclrfinalcopy
+
+\input{math_commands.tex}
+
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\definecolor{codebg}{RGB}{248,250,252}
+\definecolor{codekw}{RGB}{29,78,216}
+\definecolor{codecm}{RGB}{100,116,139}
+\definecolor{codestr}{RGB}{21,128,61}
+\definecolor{codeframe}{RGB}{203,213,225}
+
+\lstset{
+    language=Java,
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{codekw}\bfseries,
+    commentstyle=\color{codecm}\itshape,
+    stringstyle=\color{codestr},
+    frame=single,
+    rulecolor=\color{codeframe},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+    aboveskip=6pt,
+    belowskip=6pt,
+    xleftmargin=4pt,
+    xrightmargin=4pt
+}
+
+\title{An Object-Oriented Discrete Event Simulator for Autonomous Fulfillment Centers}
+
+\author{
+Eyoas Gizachew Zewdie (548192) \quad \& \quad Abenezer Mulugeta Anshiso (548718)\\
+Dept.\ of Mathematical and Computer Sciences, Physical Sciences and Earth Sciences (MIFT)\\
+University of Messina, Viale F. Stagno d'Alcontres 31, 98166 Messina, Italy\\
+\texttt{\{eyoas.zewdie, abenezer.anshiso\}@studenti.unime.it}\\
+\textit{Object-Oriented Programming Project Report --- Prof. Salvatore Distefano}
+}
+
+\begin{document}
+
+\maketitle
+\lhead{Object-Oriented Programming Project Report --- University of Messina (MIFT)}
+
+\begin{abstract}
+Modern Robotic Mobile Fulfillment Systems (RMFS) exhibit tightly coupled operational trade-offs across fleet capacity sizing, aisle congestion, dock queueing, storage slotting, and battery management. We present a strictly encapsulated, extensible Discrete Event Simulator (DES) written in Java~17 (64+ main classes, 10 JUnit test suites, 31/31 passing tests) that models heterogeneous autonomous warehouse robots (\texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}) interacting asynchronously with 1,201 polymorphic \texttt{Station} entities on a $70 \times 60$ fulfillment floor and procedural custom topologies up to $90 \times 70$ (2,150 shelves). Execution is driven by a deterministic min-heap future event list (\texttt{SimulationEngine}) scheduling per-agent irregular \texttt{MoveEvent} chains, capacity-gated \texttt{DockServiceEvent}s, live \texttt{TaskCommand} executions, and staggered \texttt{ChargingCompletedEvent}s. We document every core Object-Oriented Programming (OOP) property and six Gang of Four design patterns with production Java listings, provide an interactive Swing Mission Control customization studio with an 8-brush live floor editor and procedural generator, and report ten controlled empirical benchmark suites. Key findings demonstrate nonlinear fleet scaling ($25 \to 40$ robots cuts 200-order completion time by 32.7\%, whereas $40 \to 60$ yields 15.9\% speedup with $+79.6\%$ collisions), 43.7\% fewer collision interventions under \texttt{HighwayStrategy} vs.\ greedy routing, 29.6\% lower heavy-order energy cost with a heterogeneous \texttt{Specialist (50F/50H)} fleet under \texttt{BatteryAwareAssigner}, dock saturation at $K_{\text{dock}}=3$, zero-crash $3.0\times$ battery stress survival at a 50\% recharge threshold, and $>92{,}000$ DES events/sec throughput on $90 \times 70$ procedural floors.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+
+\input{sections/01_intro_related}
+\clearpage
+\input{sections/02_architecture_des}
+\clearpage
+\input{sections/03_oop_principles}
+\clearpage
+\input{sections/04_customization_guide}
+\clearpage
+\input{sections/05_empirical_evaluation}
+\clearpage
+\input{sections/06_engineering_and_appendices}
+
+\end{document}

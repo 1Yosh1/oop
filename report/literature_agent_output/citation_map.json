@@ -1,0 +1,76 @@
+{
+  "verified_citations": {
+    "wurman2008coordinating": {
+      "cluster": "RMFS & Fleet Capacity Planning",
+      "authors": ["Peter R. Wurman", "Raffaello D'Andrea", "Mick Mountz"],
+      "year": 2008,
+      "title": "Coordinating Hundreds of Cooperative, Autonomous Vehicles in Warehouses",
+      "venue": "AI Magazine, 29(1):9-20",
+      "role_in_paper": "Foundational industrial RMFS (Kiva Systems) architecture and multi-robot warehouse coordination challenges."
+    },
+    "lamballais2017estimating": {
+      "cluster": "RMFS & Fleet Capacity Planning",
+      "authors": ["Tim Lamballais", "Debjit Roy", "René B. M. de Koster"],
+      "year": 2017,
+      "title": "Estimating Performance in a Robotic Mobile Fulfillment System",
+      "venue": "European Journal of Operational Research, 256(3):976-990",
+      "role_in_paper": "Analytical and simulation performance modeling of RMFS throughput, workstation positioning, and fleet scaling."
+    },
+    "boysen2017parts": {
+      "cluster": "RMFS & Fleet Capacity Planning",
+      "authors": ["Nils Boysen", "Dirk Briskorn", "Simon Emde"],
+      "year": 2017,
+      "title": "Parts-to-Picker Based Order Processing in a Rack-Moving Mobile Robots Environment",
+      "venue": "European Journal of Operational Research, 262(2):550-562",
+      "role_in_paper": "Order sequencing, rack-to-station assignment, and congestion around picking workstations in RMFS."
+    },
+    "hart1968formal": {
+      "cluster": "MAPF & Cooperative Traffic Control",
+      "authors": ["Peter E. Hart", "Nils J. Nilsson", "Bertram Raphael"],
+      "year": 1968,
+      "title": "A Formal Basis for the Heuristic Determination of Minimum Cost Paths",
+      "venue": "IEEE Transactions on Systems Science and Cybernetics, 4(2):100-107",
+      "role_in_paper": "Foundational A* heuristic search algorithm underlying Amazonia's AStarStrategy and HighwayStrategy."
+    },
+    "silver2005cooperative": {
+      "cluster": "MAPF & Cooperative Traffic Control",
+      "authors": ["David Silver"],
+      "year": 2005,
+      "title": "Cooperative Pathfinding",
+      "venue": "Proceedings of AIIDE, pp. 117-122, AAAI Press",
+      "role_in_paper": "Windowed Hierarchical Cooperative A* (WHCA*) and space-time/cooperative multi-agent pathfinding."
+    },
+    "stern2019multi": {
+      "cluster": "MAPF & Cooperative Traffic Control",
+      "authors": ["Roni Stern", "Nathan R. Sturtevant", "Ariel Felner", "Sven Koenig", "Hang Ma", "Thayne T. Walker", "Jiaoyang Li", "Dor Atzmon", "Liron Cohen", "T. K. Satish Kumar", "Eli Boyarski", "Roman Barták"],
+      "year": 2019,
+      "title": "Multi-Agent Pathfinding: Definitions, Variants, and Benchmarks",
+      "venue": "Proceedings of SoCS, pp. 151-158",
+      "role_in_paper": "Formal taxonomy of MAPF conflict types (vertex/swapping conflicts) and warehouse grid benchmarks."
+    },
+    "banks2010discrete": {
+      "cluster": "DES, OOP Design Patterns & Evolutionary Optimization",
+      "authors": ["Jerry Banks", "John S. Carson II", "Barry L. Nelson", "David M. Nicol"],
+      "year": 2010,
+      "title": "Discrete-Event System Simulation (5th ed.)",
+      "venue": "Prentice Hall",
+      "role_in_paper": "Canonical discrete event simulation (DES) methodology: future event list, simulation clock, and resource contention."
+    },
+    "gamma1994design": {
+      "cluster": "DES, OOP Design Patterns & Evolutionary Optimization",
+      "authors": ["Erich Gamma", "Richard Helm", "Ralph Johnson", "John Vlissides"],
+      "year": 1994,
+      "title": "Design Patterns: Elements of Reusable Object-Oriented Software",
+      "venue": "Addison-Wesley",
+      "role_in_paper": "Classical GoF design patterns (Strategy, State, Command, Observer, Factory, Template Method) implemented across Amazonia."
+    },
+    "goldberg1989genetic": {
+      "cluster": "DES, OOP Design Patterns & Evolutionary Optimization",
+      "authors": ["David E. Goldberg"],
+      "year": 1989,
+      "title": "Genetic Algorithms in Search, Optimization, and Machine Learning",
+      "venue": "Addison-Wesley",
+      "role_in_paper": "Evolutionary search foundation for Amazonia's GeneticOptimizer and LayoutChromosome warehouse topology search."
+    }
+  }
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "fig_uml_class.png",
+    "caption": "UML class diagram of the Amazonia object-oriented architecture across its four core packages: the polymorphic Agent hierarchy (AbstractAgent, Robot, StandardRobot, FastRobot, HeavyCarrierRobot) with AgentFactory, the capacity-constrained Station hierarchy (DockStation, ChargingStation, ShelfStation) composing CapacityResource and immutable Position, the deterministic priority-queue Discrete Event Simulation engine (SimulationEngine, SimEvent, AbstractSimEvent, and six concrete event types), and the encapsulated WarehouseController coordinating pluggable PathfindingStrategy, TaskAssignmentStrategy, and TaskCommand implementations."
+  },
+  {
+    "name": "fig_uml_sequence.png",
+    "caption": "UML sequence diagram illustrating an end-to-end asynchronous discrete event order fulfillment and staggered charging lifecycle across SimulationEngine, Dispatcher, TaskCommand, Robot, TrafficManager, and Station. Each robot schedules irregular per-agent MoveEvent chains according to its polymorphic getStepDuration(), resolves GridCollisionException boundaries via cooperative TrafficManager intervention, acquires capacity-bounded docks via DockServiceEvent, and optionally transitions to a ChargingStation when post-mission battery falls below threshold."
+  },
+  {
+    "name": "fig_fleet_and_ablations.png",
+    "caption": "Empirical performance evaluation on the 70x60 mega warehouse topology. (a) Fleet capacity scaling (Exp. 1, 200 mixed orders, 1200-tick cap): scaling from 25 to 40 robots reduces completion time by 32.7% (1017 to 684 ticks), whereas scaling from 40 to 60 yields only a 15.9% speedup (684 to 575 ticks) alongside a 79.6% surge in collision boundary interventions (357 to 641); fleets of 5 and 15 robots reach the 1200-tick horizon cap with 41/200 and 150/200 orders completed. (b) Pathfinding strategy ablation (Exp. 2, 30 robots, 600 ticks): Highway One-Way A* achieves the lowest average task time (317.84 sim-t) and 43.7% fewer collision boundaries than Greedy Best-First (152 vs. 270). (c) Task assignment ablation on 200 heavy orders (Exp. 3, 25 heterogeneous robots): Battery & Specialist Auction lowers energy per completed order by 16.5% compared to Round-Robin (10.05 vs. 12.04) while completing the most heavy orders (112/200)."
+  },
+  {
+    "name": "fig_closed_loop_des.png",
+    "caption": "Closed-loop continuous DES dynamics over 800 simulated time units (Exp. 4, 30 robots, 12 orders per 100 ticks). (a) Cumulative completed orders climb steadily from 4 to 198 while queued backlog drains from 175 to 80, crossing over near t = 505. (b) Continuous replenishment maintains shelf occupancy tightly within the 30%--60% closed-loop target band (43.77%--45.59%), while staggered 3-tier charging prevents synchronized battery cliffs, producing a smooth fleet battery rebound at t = 700--750 (56.82% to 57.66%)."
+  }
+]

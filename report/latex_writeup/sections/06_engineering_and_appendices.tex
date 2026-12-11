@@ -1,0 +1,143 @@
+\section{Engineering Evolution and Live Defect Post-Mortem}
+\label{sec:postmortem}
+
+Rigorous software engineering requires validating not only unit-level invariants but also emergent multi-agent behavior during live visual runs. Prior to final verification, live stress probes on the unmodified $70 \times 60$ Mega Warehouse exposed seven high-severity defects that passed early isolated unit tests. Table~\ref{tab:postmortem} documents each root cause, architectural resolution, and quantitative before-vs-after impact, all now permanently guarded by \texttt{CustomizationAndBugfixVerificationTest}.
+
+\begin{table}[t]
+\caption{Quantitative before-vs-after post-mortem of seven production defects resolved during live simulation auditing.}
+\label{tab:postmortem}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{p{2.3cm}p{3.8cm}p{3.9cm}p{2.8cm}}
+\toprule
+\textbf{Defect} & \textbf{Root Cause} & \textbf{Architectural Fix} & \textbf{Before $\to$ After} \\
+\midrule
+74\% Silent Order Overwriting & Dispatched robots remained \texttt{IDLE}; on arrival tick \texttt{Dispatcher} overwrote \texttt{robotAssignments}. & Enforced \texttt{RECEIVING}/\texttt{PICKING}/\texttt{STOWING}/\texttt{SHIPPING} states + assignment guards. & 52/200 completed $\to$ \textbf{200/200 (100\%)} \\
+47-Robot Dock Parking Wall & \texttt{parkingSpots} included tiles at $x=67$ right in front of East outbound docks. & Dedicated North/South Staging Bays ($336$ tiles) + checkerboard dispersion. & 47 parked at docks $\to$ \textbf{0 loitering} \\
+Infinite Charger Ping-Pong & \texttt{manageChargingRobots} evicted 30\%-battery robots on arrival before \texttt{startCharging()}. & Immediate non-order arrival settlement + $\ge 99\%$ wake-up check + DES event. & 0 charge ticks $\to$ \textbf{smooth rotation} \\
+Phantom Mid-Aisle Arrivals & 1-step \texttt{StuckMonitor} evasion emptied \texttt{path} away from \texttt{target}, calling \texttt{handleArrival()}. & Added strict \texttt{pos == target} arrival guard + automatic path recomputation. & Mid-air drops $\to$ \textbf{0 phantom arrivals} \\
+200 Leaked Resource Locks & Parking targets and overwritten shelves were never removed from \texttt{reservedResources}. & Encapsulated \texttt{releaseNonOrderTarget()} + immediate station lock cleanup. & 200 leaked locks $\to$ \textbf{0 leaks} \\
+\texttt{FastRobot} Idle Drain & Missing \texttt{CRASHED} guard and unconditional drain even when parked with empty path. & Unified Template Method \texttt{Robot.tick} + polymorphic hooks. & Idle drain to 0\% $\to$ \textbf{0\% standby drain} \\
+Swing Sidebar Cutoff & \texttt{JPanel} inside \texttt{JScrollPane} ignored viewport width, clipping right-edge buttons. & Added \texttt{ViewportTrackingPanel} (\texttt{Scrollable}) + screen-clamped \texttt{zoomToFit}. & Clipped controls $\to$ \textbf{100\% visible fit} \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We designed, implemented, audited, and empirically characterized an object-oriented Discrete Event Simulator for autonomous fulfillment centers. By combining a deterministic min-heap DES kernel with per-agent asynchronous \texttt{MoveEvent} chains, strictly encapsulated unmodifiable collection views, immutable \texttt{Position} value objects, a polymorphic \texttt{Station} hierarchy, live \texttt{PickTaskCommand}/\texttt{StowTaskCommand} execution, boundary \texttt{GridCollisionException} recovery, and an interactive customization studio, the platform satisfies both academic OOP rigor and practical RMFS capacity-planning needs.
+
+Across ten controlled experiments, the simulator quantitatively demonstrated nonlinear fleet diminishing returns ($25 \to 40$ robots cuts makespan by 32.7\%, whereas $40 \to 60$ yields 15.9\% alongside $+79.6\%$ collisions), confirmed that directional \texttt{HighwayStrategy} cuts collision interventions by 43.7\% over greedy routing, showed that heterogeneous \texttt{Specialist (50F/50H)} fleets paired with \texttt{BatteryAwareAssigner} cut heavy-order energy cost by up to 29.6\%, verified dock saturation at $K_{\text{dock}}=3$ and crash-free $3.0\times$ battery resilience at a 50\% threshold, and scaled cleanly to $90 \times 70$ procedural floors with 2,150 shelves at $>92{,}000$ DES events/sec. Future work includes multi-objective Pareto layout optimization (throughput vs.\ energy), reinforcement-learning dynamic slotting policies, and multi-floor vertical lift stations via new \texttt{Station} subclasses.
+
+\clearpage
+\bibliography{references}
+\bibliographystyle{iclr2025_conference}
+
+\clearpage
+\appendix
+
+\section{Complete Package and Class Inventory}
+\label{app:inventory}
+
+Table~\ref{tab:class_inventory} catalogs the core production Java classes across all six packages of \texttt{warehouse-sim}.
+
+\begin{table}[h]
+\caption{Production class inventory across the six packages of \texttt{com.warehouse}.}
+\label{tab:class_inventory}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lp{4.2cm}p{6.6cm}}
+\toprule
+\textbf{Package} & \textbf{Class / Interface} & \textbf{Primary Role} \\
+\midrule
+\texttt{com.warehouse} & \texttt{App}, \texttt{OptimizerRunner} & Application launcher (GUI and \texttt{--optimize} CLI mode). \\
+\texttt{com.warehouse.des} & \texttt{SimulationEngine}, \texttt{SimContext}, \texttt{SimEvent}, \texttt{AbstractSimEvent} & Deterministic min-heap DES future event list and clock kernel. \\
+\texttt{com.warehouse.des} & \texttt{CapacityResource}, \texttt{DockDispatcher} & FIFO capacity-bounded station queues and load-balanced dock admission. \\
+\texttt{com.warehouse.des.events} & \texttt{OrderArrivalEvent}, \texttt{TaskStartEvent}, \texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent} & Six concrete polymorphic DES event subclasses driving asynchronous simulation transitions. \\
+\texttt{com.warehouse.model} & \texttt{Position}, \texttt{Package}, \texttt{Order}, \texttt{Grid}, \texttt{TileType}, \texttt{RobotState} & Immutable value objects, comparable orders, validated occupancy grid, and 9-state automaton. \\
+\texttt{com.warehouse.model} & \texttt{AbstractAgent}, \texttt{Robot}, \texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}, \texttt{AgentFactory} & Polymorphic mobile agent hierarchy with Template Method battery/charge physics and Factory creation. \\
+\texttt{com.warehouse.model} & \texttt{Station}, \texttt{DockStation}, \texttt{ChargingStation}, \texttt{ShelfStation} & Polymorphic station hierarchy composing immutable \texttt{Position} and \texttt{CapacityResource}. \\
+\texttt{com.warehouse.model} & \texttt{BatteryDepletedException}, \texttt{GridCollisionException} & Runtime domain exceptions enforced at physics and grid-movement boundaries. \\
+\texttt{com.warehouse.simulation} & \texttt{WarehouseController}, \texttt{SimulationConfig}, \texttt{ProceduralLayoutGenerator} & Strictly encapsulated orchestrator, 20-parameter config model, and custom floor generator. \\
+\texttt{com.warehouse.simulation} & \texttt{PathfindingStrategy}, \texttt{HighwayStrategy}, \texttt{AStarStrategy}, \texttt{GreedyPathStrategy}, \texttt{ManhattanStrategy} & Pluggable Strategy hierarchy for directional, bidirectional, and greedy grid routing. \\
+\texttt{com.warehouse.simulation} & \texttt{TaskAssignmentStrategy}, \texttt{BatteryAwareAssigner}, \texttt{NearestRobotAssigner}, \texttt{RoundRobinAssigner} & Pluggable Strategy hierarchy for specialist auction, nearest-greedy, and fair cyclic dispatch. \\
+\texttt{com.warehouse.simulation} & \texttt{TaskCommand}, \texttt{PickTaskCommand}, \texttt{StowTaskCommand} & Live Command pattern objects encapsulating outbound pick and inbound stow execution. \\
+\texttt{com.warehouse.simulation} & \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, \texttt{MetricsCollector} & Interleaved order/charger dispatch, cooperative traffic control, deadlock supervision, and CSV telemetry. \\
+\texttt{com.warehouse.optimizer} & \texttt{GeneticOptimizer}, \texttt{LayoutChromosome} & Multi-threaded evolutionary algorithm evolving non-overlapping shelf/charger layouts. \\
+\texttt{com.warehouse.io} & \texttt{ScenarioLoader}, \texttt{ScenarioWriter}, \texttt{OrderLoader}, \texttt{InvalidScenarioException} & Dual-schema Jackson JSON persistence with subtype preservation and checked validation. \\
+\texttt{com.warehouse.ui} & \texttt{MainWindow}, \texttt{HeaderPanel}, \texttt{SidebarPanel}, \texttt{WarehousePanel}, \texttt{CustomizationPanel}, \texttt{StatsPanel}, \texttt{FleetTablePanel}, \texttt{MetricsPanel}, \texttt{DarkTheme} & Double-buffered zoomable floor renderer, 8-brush live map builder, preset controls, and throttled EDT telemetry dashboards. \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\section{Automated JUnit Verification Matrix}
+\label{app:tests}
+
+Table~\ref{tab:junit_matrix} documents all 10 JUnit test suites (31 automated tests, 100\% passing in 5.375\,s via \texttt{mvn test}).
+
+\begin{table}[h]
+\caption{Complete JUnit verification matrix covering physics, deadlocks, DES ordering, OOP patterns, benchmarks, and encapsulation.}
+\label{tab:junit_matrix}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrp{7.8cm}}
+\toprule
+\textbf{Test Suite} & \textbf{Tests} & \textbf{Verified Invariants and Behaviors} \\
+\midrule
+\texttt{AppTest} & 1 & Sanity bootstrap and Maven test-runner integrity. \\
+\texttt{PhysicsAndBatteryTest} & 4 & Weight-proportional battery drain, charging transition to 100\% \texttt{IDLE}, depletion exception, and \texttt{CRASHED} immobility. \\
+\texttt{DeadlockRecoveryTest} & 3 & Blocked-tick counter tracking, evasive step avoidance of shelves/robots, and movement counter reset. \\
+\texttt{TaskAuctionTest} & 3 & Distance-weighted auction bidding, low-battery penalty preference, and East Hot-Zone routing for \texttt{HIGH} priority. \\
+\texttt{DesignPatternsVerificationTest} & 5 & \texttt{AgentFactory}, Observer notifications, \texttt{PathfindingStrategy}, \texttt{StowTaskCommand}, and all 3 custom exceptions. \\
+\texttt{DiscreteEventSimulationTest} & 5 & Strict min-heap \texttt{(t, priority, seqId)} ordering, \texttt{CapacityResource} FIFO grant/release, 10-dock load balancing, proactive charging, and thread-safe \texttt{MetricsCollector} snapshots. \\
+\texttt{GeneticOptimizerTest} & 3 & Non-overlapping chromosome generation, constraint-preserving crossover/mutation, and headless evolutionary optimization. \\
+\texttt{FulfillmentBenchmarkTest} & 1 & 500-order high-volume throughput, positive energy accounting, and zero crashed robots. \\
+\texttt{FleetMatrixBenchmarkTest} & 1 & 10-cell multi-variable matrix across fleet sizes (5--60), order loads (50--600), and profiles with 0 stuck robots. \\
+\texttt{CustomizationAndBugfixVerificationTest} & 5 & 200/200 unmodified-map completion with 0 leaked locks; polymorphic \texttt{FastRobot}/\texttt{HeavyCarrierRobot} auctions; procedural generation + strategy hot-swap + JSON round-trip; 60-robot zero dock-apron loitering; unmodifiable view enforcement, \texttt{Station} registry, and \texttt{GridCollisionException}. \\
+\midrule
+\textbf{Total} & \textbf{31} & \textbf{31/31 Passed, 0 Failures, 0 Errors, 0 Skipped (5.375\,s)} \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\section{Sample Persistence Artifacts (JSON Scenario and CSV Log)}
+\label{app:artifacts}
+
+Listing~\ref{lst:artifacts} illustrates the Jackson JSON scenario snapshot format produced by \texttt{ScenarioWriter} (preserving polymorphic \texttt{robotType}) and the structured CSV telemetry log produced by \texttt{MetricsCollector.dumpToCSV}.
+
+\begin{lstlisting}[language={},caption={Excerpt of saved JSON scenario snapshot (\texttt{ScenarioWriter}) and CSV telemetry export (\texttt{MetricsCollector}).},label={lst:artifacts}]
+// JSON Scenario Snapshot (custom_warehouse_scenario.json)
+{
+  "width": 70, "height": 60,
+  "robots": [
+    { "id": "R1", "x": 14, "y": 3, "robotType": "FAST" },
+    { "id": "R2", "x": 28, "y": 57, "robotType": "HEAVY" },
+    { "id": "R3", "x": 42, "y": 3, "robotType": "STANDARD" }
+  ],
+  "grid": [
+    { "x": 0, "y": 5, "type": "INBOUND_DOCK" },
+    { "x": 5, "y": 0, "type": "CHARGING_STATION" },
+    { "x": 10, "y": 6, "type": "SHELF" },
+    { "x": 69, "y": 5, "type": "OUTBOUND_DOCK" }
+  ]
+}
+
+// CSV Event Telemetry Log (warehouse_metrics.csv)
+Tick,Type,OrderID,Item,Weight,Location,RobotID
+1,ROBOT_DISPATCHED,IN-1,ITEM-IN-1,4.00,0:5,R4
+28,OUTBOUND_PICKED,OUT-12,STOCK-12,22.00,43:19,R2
+54,INBOUND_STORED,IN-1,ITEM-IN-1,4.00,14:6,R4
+71,OUTBOUND_DELIVERED,OUT-12,STOCK-12,22.00,69:30,R2
+482,CHARGING_STARTED,SYS,Charging at 53:0,0.00,53:0,R1
+512,CHARGING_COMPLETED,SYS,Charged 100%,0.00,53:0,R1
+\end{lstlisting}

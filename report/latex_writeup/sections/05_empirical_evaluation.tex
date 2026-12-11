@@ -1,0 +1,264 @@
+\section{Comprehensive Empirical Evaluation}
+\label{sec:evaluation}
+
+We evaluate the simulator across \textbf{ten controlled experimental suites} designed to answer core warehouse capacity-planning, algorithmic trade-off, energy resilience, and computational scalability questions. All experiments run deterministically on Java~17 with zero skipped assertions; the full JUnit verification suite (\texttt{mvn test}) passes 31/31 tests across 10 test classes in 5.375\,s. Unless otherwise specified, benchmarks operate on the unmodified $70 \times 60$ Mega Warehouse (\texttt{mega\_warehouse.json}: 4,200 tiles, 1,156 shelves with 0 isolated pods, 10 West inbound docks, 10 East outbound docks, 25 North chargers, 1,201 polymorphic \texttt{Station} instances, and 336 North/South staging bay tiles).
+
+\subsection{Experiment 1: Fleet Capacity Scaling and Diminishing Returns}
+
+Table~\ref{tab:fleet_scaling} and Figure~\ref{fig:ablations}(a) measure makespan, average task completion time, DES event volume, energy expenditure, and \texttt{GridCollisionException} boundary interventions as fleet size scales from 5 to 60 heterogeneous robots (25\% \texttt{Fast}, 20\% \texttt{HeavyCarrier}, 55\% \texttt{Standard}, staggered battery) over 200 mixed orders (1,200-tick horizon).
+
+\begin{table}[t]
+\caption{Experiment 1: Fleet capacity scaling on the unmodified $70 \times 60$ Mega Warehouse (200 mixed orders; $*$ denotes runs hitting the 1,200-tick horizon cap before all 200 orders completed).}
+\label{tab:fleet_scaling}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rrrrrrrr}
+\toprule
+\textbf{Fleet} & \textbf{Completed} & \textbf{Ticks} & \textbf{Avg Task (sim-t)} & \textbf{DES Events} & \textbf{Energy} & \textbf{Collisions} & \textbf{Wall (ms)} \\
+\midrule
+5  & 41 / 200  & 1,200* & 608.12 & 9,056  & 238.39   & 4   & 155.5 \\
+15 & 150 / 200 & 1,200* & 656.70 & 22,712 & 642.86   & 78  & 224.1 \\
+25 & 200 / 200 & 1,017  & 509.59 & 30,185 & 932.69   & 170 & 259.8 \\
+40 & 200 / 200 & 684    & 358.61 & 32,376 & 1,249.58 & 357 & 270.9 \\
+60 & 200 / 200 & 575    & 279.54 & 36,046 & 1,152.81 & 641 & 331.7 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\paragraph{Capacity-Planning Insight.} Under-provisioned fleets (5 and 15 robots) fail to clear 200 orders within 1,200 ticks. Expanding from 25 to 40 robots (+60\% hardware) cuts completion time by \textbf{32.7\%} (1,017 to 684 ticks) and lowers average order latency by 29.6\% (509.59 to 358.61\,sim-t). Expanding further from 40 to 60 robots (+50\% hardware) yields only a \textbf{15.9\%} makespan reduction (684 to 575 ticks) while driving a \textbf{79.6\% surge in collision-boundary interventions} (357 to 641). Even at 60 robots processing 36,046 DES events, headless wall-clock execution takes only 331.7\,ms ($\approx 108{,}670$ DES events/sec).
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\textwidth]{figures/fig_fleet_and_ablations.png}
+\end{center}
+\caption{Empirical performance evaluation on the $70 \times 60$ Mega Warehouse topology. (a) Fleet capacity scaling (Exp.~1, 200 mixed orders, 1,200-tick cap): scaling from 25 to 40 robots reduces completion time by 32.7\%, whereas scaling from 40 to 60 yields only a 15.9\% speedup alongside a 79.6\% surge in collision boundary interventions. (b) Pathfinding strategy ablation (Exp.~2, 30 robots, 600 ticks): Highway One-Way A$^*$ achieves the lowest average task time (317.84\,sim-t) and 43.7\% fewer collision boundaries than Greedy Best-First (152 vs.\ 270). (c) Task assignment ablation on 200 heavy orders (Exp.~3, 25 heterogeneous robots): Battery \& Specialist Auction lowers energy per completed order by 16.5\% compared to Round-Robin (10.05 vs.\ 12.04) while completing the most heavy orders (112/200).}
+\label{fig:ablations}
+\end{figure}
+
+\subsection{Experiments 2 and 3: Pathfinding and Task Assignment Strategy Ablations}
+
+Table~\ref{tab:ablations} and Figures~\ref{fig:ablations}(b)--(c) isolate the effects of hot-swappable \texttt{PathfindingStrategy} and \texttt{TaskAssignmentStrategy} implementations. In Exp.~2 (30 robots, 200 mixed orders, 600 ticks), \texttt{HIGHWAY\_ASTAR} achieves the lowest average task latency (317.84\,sim-t), lowest energy expenditure (1,238.89), and \textbf{43.7\% fewer collision interventions} than \texttt{GREEDY\_BEST\_FIRST} (152 vs.\ 270). Although \texttt{GREEDY\_BEST\_FIRST} completes more raw orders inside 600 ticks (162 vs.\ 143) by taking aggressive bidirectional shortcuts, it suffers 77.6\% more collision interventions and higher average latency (328.31 vs.\ 317.84\,sim-t). In Exp.~3 (25 robots: 25\% \texttt{Fast}, 35\% \texttt{HeavyCarrier}, 40\% \texttt{Standard}; 200 heavy orders), \texttt{BATTERY\_SPECIALIST} achieves the highest completion (112/200), lowest latency (326.66\,sim-t), and \textbf{16.5\% lower energy per order} than \texttt{ROUND\_ROBIN} (10.05 vs.\ 12.04).
+
+\begin{table}[t]
+\caption{Experiments 2 \& 3: Pathfinding strategy ablation (30 robots, 200 mixed orders, 600 ticks) and task assignment ablation (25 robots, 200 heavy orders, 600 ticks).}
+\label{tab:ablations}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Exp.} & \textbf{Strategy} & \textbf{Done} & \textbf{Avg Task (sim-t)} & \textbf{Energy} & \textbf{Key Metric} \\
+\midrule
+Exp.~2 & \texttt{HIGHWAY\_ASTAR}     & 143 / 200 & \textbf{317.84} & \textbf{1,238.89} & \textbf{152} collisions \\
+Exp.~2 & \texttt{PURE\_ASTAR}        & 152 / 200 & 338.16          & 1,313.36          & 163 collisions \\
+Exp.~2 & \texttt{GREEDY\_BEST\_FIRST} & 162 / 200 & 328.31          & 1,283.29          & 270 collisions \\
+\midrule
+Exp.~3 & \texttt{BATTERY\_SPECIALIST} & \textbf{112 / 200} & \textbf{326.66} & \textbf{1,126.05} & \textbf{10.05} E/ord \\
+Exp.~3 & \texttt{NEAREST\_GREEDY}     & 111 / 200          & 329.38          & 1,143.54          & 10.30 E/ord \\
+Exp.~3 & \texttt{ROUND\_ROBIN}        & 102 / 200          & 333.47          & 1,227.99          & 12.04 E/ord \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\subsection{Experiment 4: Closed-Loop Continuous DES Dynamics Over 800 Time Units}
+
+To verify long-horizon stability under continuous arrival streams ($\lambda = 12$ orders / 100 ticks, 30 robots), Table~\ref{tab:timeseries} and Figure~\ref{fig:closed_loop} record system state every 50 simulated time units across $t \in [50, 800]$ (29,510 total DES events). Cumulative completions grow steadily from 4 to 198 while queued backlog drains from 175 to 80 (crossing over near $t \approx 505$). Closed-loop replenishment maintains shelf occupancy tightly between \textbf{43.77\% and 45.59\%}, and staggered charging produces a smooth fleet battery rebound at $t = 700$--$750$ (56.82\% to 57.66\%) with zero deadlocks or crashes.
+
+\begin{table}[t]
+\caption{Experiment 4: Verbatim closed-loop continuous DES telemetry sampled every 50 simulated time units (30 robots, 12 orders / 100 ticks).}
+\label{tab:timeseries}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rrrrrrrr|rrrrrrrr}
+\toprule
+\textbf{$t$} & \textbf{Done} & \textbf{Q} & \textbf{Fill\%} & \textbf{Batt\%} & \textbf{Chg} & \textbf{Act} & \textbf{Events} &
+\textbf{$t$} & \textbf{Done} & \textbf{Q} & \textbf{Fill\%} & \textbf{Batt\%} & \textbf{Chg} & \textbf{Act} & \textbf{Events} \\
+\midrule
+50  & 4  & 175 & 43.77 & 73.37 & 0 & 30 & 1,812  & 450 & 108 & 125 & 45.42 & 62.55 & 0 & 30 & 16,529 \\
+100 & 14 & 177 & 43.77 & 71.29 & 0 & 30 & 3,578  & 500 & 120 & 123 & 45.33 & 61.03 & 0 & 30 & 18,369 \\
+150 & 27 & 171 & 44.55 & 69.42 & 0 & 30 & 5,394  & 550 & 137 & 114 & 45.50 & 59.54 & 0 & 29 & 20,229 \\
+200 & 33 & 164 & 44.46 & 67.53 & 0 & 30 & 7,263  & 600 & 147 & 108 & 44.72 & 57.84 & 0 & 30 & 22,055 \\
+250 & 51 & 158 & 45.24 & 65.24 & 0 & 30 & 9,142  & 650 & 161 & 100 & 44.90 & 56.06 & 0 & 29 & 23,984 \\
+300 & 64 & 150 & 45.42 & 63.22 & 0 & 29 & 10,985 & 700 & 175 & 90  & 45.16 & 56.82 & 1 & 30 & 25,813 \\
+350 & 78 & 145 & 45.59 & 63.42 & 0 & 30 & 12,767 & 750 & 188 & 82  & 45.42 & 57.66 & 0 & 30 & 27,692 \\
+400 & 91 & 135 & 45.50 & 63.93 & 0 & 30 & 14,653 & 800 & 198 & 80  & 45.33 & 55.28 & 0 & 29 & 29,510 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\textwidth]{figures/fig_closed_loop_des.png}
+\end{center}
+\caption{Closed-loop continuous DES dynamics over 800 simulated time units (Exp.~4, 30 robots, 12 orders per 100 ticks). (a) Cumulative completed orders climb steadily from 4 to 198 while queued backlog drains from 175 to 80, crossing over near $t \approx 505$. (b) Continuous replenishment maintains shelf occupancy tightly within the 30\%--60\% closed-loop target band (43.77\%--45.59\%), while staggered 3-tier charging produces a smooth fleet battery rebound at $t = 700$--$750$ (56.82\% to 57.66\%).}
+\label{fig:closed_loop}
+\end{figure}
+
+\subsection{Experiments 5 and 6: Order Priority Rules and Fleet Specialization Mix}
+
+Tables~\ref{tab:priority}--\ref{tab:fleet_mix} and Figure~\ref{fig:mix_priority} examine queue prioritization policies (Exp.~5) and heterogeneous fleet compositions across both \texttt{MIXED} and \texttt{HEAVY} order profiles (Exp.~6).
+
+\begin{table}[t]
+\caption{Experiment 5: Order priority policy ablation (30 robots, 200 mixed orders, 600 ticks).}
+\label{tab:priority}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Order Priority Policy} & \textbf{Completed} & \textbf{Avg Task (sim-t)} & \textbf{Energy} & \textbf{Collisions} & \textbf{DES Events} \\
+\midrule
+\texttt{PRIORITY\_FIRST} & 143 / 200 & 323.40 & 1,277.10 & 177 & 22,074 \\
+\texttt{FIFO}            & 145 / 200 & 307.37 & \textbf{1,229.27} & 145 & 21,935 \\
+\texttt{HEAVIEST\_FIRST} & 141 / 200 & \textbf{305.14} & 1,246.76 & 209 & 21,975 \\
+\texttt{LIGHTEST\_FIRST} & \textbf{147 / 200} & 314.37 & 1,349.22 & \textbf{137} & 22,208 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[t]
+\caption{Experiment 6: Fleet specialization mix sensitivity (25 robots, 800 ticks) across \texttt{MIXED} and \texttt{HEAVY} profiles.}
+\label{tab:fleet_mix}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Fleet Composition} & \textbf{Profile} & \textbf{Completed} & \textbf{Avg Task} & \textbf{Energy} & \textbf{Energy / Ord} & \textbf{Collisions} \\
+\midrule
+100\% Standard           & MIXED & 147 / 200 & \textbf{426.13} & 968.01   & 6.59          & \textbf{88} \\
+100\% Fast               & MIXED & \textbf{190 / 200} & 435.34 & \textbf{826.85} & \textbf{4.35} & 216 \\
+100\% Heavy              & MIXED & 159 / 200 & 426.66 & 1,066.17 & 6.71          & 101 \\
+Balanced (25F/20H/55S)   & MIXED & 165 / 200 & 428.56 & 1,270.50 & 7.70          & 129 \\
+Specialist (50F/50H)     & MIXED & 171 / 200 & 432.53 & 1,078.37 & 6.31          & 198 \\
+\midrule
+100\% Standard           & HEAVY & 139 / 200 & \textbf{422.17} & 1,547.71 & 11.13         & \textbf{85} \\
+100\% Fast               & HEAVY & \textbf{166 / 200} & 427.03 & 1,554.14 & 9.36          & 169 \\
+100\% Heavy              & HEAVY & 140 / 200 & 427.03 & \textbf{1,133.06} & 8.09          & 101 \\
+Balanced (25F/20H/55S)   & HEAVY & 151 / 200 & 431.18 & 1,409.47 & 9.33          & 121 \\
+Specialist (50F/50H)     & HEAVY & 156 / 200 & 429.35 & 1,221.78 & \textbf{7.83} & 209 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\paragraph{Key Finding on Polymorphic Specialization.} In Exp.~5, \texttt{LIGHTEST\_FIRST} maximizes 600-tick throughput (147/200) and minimizes collisions (137), whereas \texttt{FIFO} minimizes total energy (1,229.27). In Exp.~6, a homogeneous \texttt{100\% Fast} fleet dominates lightweight \texttt{MIXED} traffic (190/200 at 4.35\,E/ord) at the cost of $2.45\times$ more collision boundaries than \texttt{100\% Standard} (216 vs.\ 88). Under \texttt{HEAVY} industrial workloads ($>25$\,kg), however, the heterogeneous \textbf{\texttt{Specialist (50F/50H)}} fleet achieves the \textbf{lowest energy per completed order of any configuration (7.83\,E/ord)}---saving \textbf{29.6\%} over \texttt{100\% Standard} (11.13) and \textbf{16.3\%} over \texttt{100\% Fast} (9.36)---because \texttt{BatteryAwareAssigner} dynamically matches heavy freight to \texttt{HeavyCarrierRobot} while \texttt{FastRobot} units handle rapid unloaded repositions.
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\textwidth]{figures/fig_fleet_mix_and_priority.png}
+\end{center}
+\caption{Fleet specialization and order prioritization trade-offs. (a) Exp.~6: Energy per completed order across five fleet compositions under \texttt{MIXED} vs.\ \texttt{HEAVY} freight; the heterogeneous \texttt{Specialist (50F/50H)} fleet minimizes heavy-freight energy cost at 7.83\,E/ord ($-29.6\%$ vs.\ 100\% Standard). (b) Exp.~5: Completed orders and collision-boundary interventions across all four \texttt{OrderPriorityMode} queue rules.}
+\label{fig:mix_priority}
+\end{figure}
+
+\subsection{Experiments 7 and 8: Dock Capacity Saturation and Battery Stress Resilience}
+
+Tables~\ref{tab:dock_cap}--\ref{tab:battery_stress} and Figure~\ref{fig:dock_battery} evaluate perimeter workstation capacity gating (Exp.~7) and extreme battery drain stress (Exp.~8).
+
+\begin{table}[t]
+\caption{Experiment 7: Dock capacity ($K_{\text{dock}} \in \{1,2,3,5\}$) and collision mode sensitivity (40 robots, 200 mixed orders).}
+\label{tab:dock_cap}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rlrrrrr}
+\toprule
+\textbf{Dock Cap} & \textbf{Collision Mode} & \textbf{Completed} & \textbf{Ticks} & \textbf{Avg Task (sim-t)} & \textbf{Collisions} & \textbf{Energy} \\
+\midrule
+1 & \texttt{SMART\_EVASION} & 200 / 200 & 797 & 371.17 & 334 & 981.14 \\
+1 & \texttt{STRICT\_WAIT}   & 200 / 200 & 797 & 371.17 & 334 & 981.14 \\
+2 & \texttt{SMART\_EVASION} & 200 / 200 & 710 & 357.96 & \textbf{325} & 1,084.84 \\
+2 & \texttt{STRICT\_WAIT}   & 200 / 200 & \textbf{684} & 358.61 & 357 & 1,249.58 \\
+3 & \texttt{SMART\_EVASION} & 200 / 200 & 695 & \textbf{336.46} & 362 & 1,002.35 \\
+3 & \texttt{STRICT\_WAIT}   & 200 / 200 & 695 & \textbf{336.46} & 362 & 1,002.35 \\
+5 & \texttt{SMART\_EVASION} & 200 / 200 & 695 & \textbf{336.46} & 362 & 1,002.35 \\
+5 & \texttt{STRICT\_WAIT}   & 200 / 200 & 695 & \textbf{336.46} & 362 & 1,002.35 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[t]
+\caption{Experiment 8: Battery drain stress sweep ($1.0\times$--$3.0\times$) across proactive charging thresholds (25 robots, continuous stream 10 orders/100t, 800 ticks).}
+\label{tab:battery_stress}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rrrrrrr}
+\toprule
+\textbf{Drain Mult} & \textbf{Low Threshold} & \textbf{Completed} & \textbf{Charge Starts} & \textbf{Crashed} & \textbf{Avg Batt (\%)} & \textbf{Energy} \\
+\midrule
+$1.0\times$ & 20\% & 167 & 0  & 0 & 47.9 & 1,302.7 \\
+$1.0\times$ & 35\% & \textbf{170} & 4  & 0 & 54.5 & 1,136.9 \\
+$1.0\times$ & 50\% & 161 & 12 & 0 & 65.6 & 860.0   \\
+\midrule
+$2.0\times$ & 20\% & 164 & 16 & 0 & 49.7 & 1,368.3 \\
+$2.0\times$ & 35\% & 159 & 18 & 0 & 59.3 & 1,333.8 \\
+$2.0\times$ & 50\% & 159 & 26 & 0 & 61.7 & 1,371.7 \\
+\midrule
+$3.0\times$ & 20\% & 152 & 23 & \textbf{1} & 47.6 & 1,997.8 \\
+$3.0\times$ & 35\% & 156 & 25 & \textbf{1} & 52.3 & 1,947.5 \\
+$3.0\times$ & 50\% & 149 & 46 & \textbf{0} & \textbf{61.9} & 1,950.4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+In Exp.~7, restricting $K_{\text{dock}} = 1$ throttles 40 robots to 797 ticks (371.17\,sim-t latency). Increasing $K_{\text{dock}}$ to 2--3 lowers latency by 9.4\% (to 336.46\,sim-t), after which performance saturates identically at $K_{\text{dock}} = 3$ and $5$ because physical single-tile dock-mouth access becomes the natural bound. In Exp.~8, under nominal $1.0\times$ and $2.0\times$ drain, all thresholds sustain zero battery failures; under extreme $3.0\times$ industrial wear, aggressive thresholds (20\% and 35\%) suffer 1 depleted robot (\texttt{BatteryDepletedException} $\to$ \texttt{CRASHED}), whereas raising \texttt{lowBatteryThreshold} to \textbf{50\%} triggers 46 proactive charging cycles and guarantees \textbf{0 crashes} with 61.9\% average reserve.
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\textwidth]{figures/fig_dock_cap_and_battery_stress.png}
+\end{center}
+\caption{Workstation admission and battery resilience sweeps. (a) Exp.~7: Dock capacity saturation curve across $K_{\text{dock}} \in \{1,2,3,5\}$ showing latency reduction up to the physical saturation knee at $K_{\text{dock}}=3$. (b) Exp.~8: Proactive charge dispatches and crash survival across $1.0\times$--$3.0\times$ drain multipliers; raising the threshold to 50\% eliminates crashes under extreme $3.0\times$ wear.}
+\label{fig:dock_battery}
+\end{figure}
+
+\subsection{Experiments 9 and 10: Procedural Scalability, Matrix Benchmarks, and Genetic Optimization}
+
+Table~\ref{tab:procedural} and Figure~\ref{fig:procedural_ga} benchmark \texttt{ProceduralLayoutGenerator} across four warehouse scales ($40 \times 30$ to $90 \times 70$) and three shelf densities (25\%, 45\%, 65\%). Even at the largest scale ($90 \times 70$, 45 robots, 2,150 shelves, 32,150 DES events), 600 simulated time units complete in just 348.5\,ms ($\approx 92{,}250$ DES events/sec). On $90 \times 70$, moderate 45\% density outperforms over-dense 65\% (178/200 vs.\ 164/200) because tighter cross-aisle spacing shortens lateral detours. Complementarily, \texttt{FleetMatrixBenchmarkTest} confirms 0 stuck robots across all 10 fleet/load/profile cells (reaching 600 logged events in 0.264\,s for 60 robots). Finally, Exp.~10 runs \texttt{GeneticOptimizer} for 4 generations on a $30 \times 25$ layout with 6 robots, showing monotonic fitness convergence: Gen~1 = 805.00 (9 deliveries, 6 storage, 1 wait, 0 dead), Gen~2 = 875.00 (10 deliveries, 5 storage, 5 wait, 0 dead), and Gen~3--4 = \textbf{885.00} (10 deliveries, 5 storage, 3 wait, 0 dead; 20 shelves, 4 chargers).
+
+\begin{table}[t]
+\caption{Experiment 9: Procedural warehouse scalability and shelf density sensitivity (600 ticks, 200 mixed orders).}
+\label{tab:procedural}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Floor Size} & \textbf{Fleet} & \textbf{Density} & \textbf{Shelves} & \textbf{Completed} & \textbf{Avg Task} & \textbf{DES Events} & \textbf{Wall (ms)} \\
+\midrule
+$40 \times 30$ & 15 & 25\% & 180   & 120 / 200 & 326.5 & 11,596 & 53.6  \\
+$40 \times 30$ & 15 & 45\% & 300   & 121 / 200 & 335.7 & 11,604 & 45.4  \\
+$40 \times 30$ & 15 & 65\% & 320   & 120 / 200 & 336.6 & 11,557 & 45.0  \\
+\midrule
+$55 \times 45$ & 25 & 25\% & 397   & 148 / 200 & 337.7 & 18,663 & 131.3 \\
+$55 \times 45$ & 25 & 45\% & 715   & 142 / 200 & 339.4 & 18,725 & 117.1 \\
+$55 \times 45$ & 25 & 65\% & 725   & 148 / 200 & 337.7 & 18,717 & 106.6 \\
+\midrule
+$70 \times 60$ & 35 & 25\% & 675   & 160 / 200 & 322.2 & 25,400 & 225.5 \\
+$70 \times 60$ & 35 & 45\% & 1,152 & 159 / 200 & 344.3 & 25,463 & 207.3 \\
+$70 \times 60$ & 35 & 65\% & 1,224 & 158 / 200 & 326.6 & 25,340 & 216.0 \\
+\midrule
+$90 \times 70$ & 45 & 25\% & 1,110 & 170 / 200 & 344.6 & 32,279 & 391.4 \\
+$90 \times 70$ & 45 & 45\% & 1,950 & \textbf{178 / 200} & 335.3 & 32,315 & 356.5 \\
+$90 \times 70$ & 45 & 65\% & 2,150 & 164 / 200 & 335.1 & 32,150 & 348.5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\textwidth]{figures/fig_procedural_scalability.png}
+\end{center}
+\caption{Procedural layout scalability and evolutionary convergence. (a) Exp.~9: 600-tick order throughput across four generated floor sizes ($40\times 30$ to $90\times 70$) and three shelf densities (25\%, 45\%, 65\%), peaking at 178/200 for $90\times 70$ at 45\% density. (b) Exp.~9 DES engine wall-clock scaling (45.4--356.5\,ms for 11.6k--32.3k DES events) with inset showing Exp.~10 \texttt{GeneticOptimizer} monotonic fitness convergence across 4 generations (805 to 885).}
+\label{fig:procedural_ga}
+\end{figure}

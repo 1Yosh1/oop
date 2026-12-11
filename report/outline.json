@@ -1,0 +1,74 @@
+{
+  "plotting_plan": [
+    {
+      "figure_id": "fig_uml_class",
+      "title": "UML Class Diagram of the Amazonia Object-Oriented Architecture",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Show clean UML class hierarchy covering AbstractAgent/Robot subclasses, Station subclasses, SimEvent hierarchy, Strategy/Command interfaces, and WarehouseController composition.",
+      "aspect_ratio": "16:10"
+    },
+    {
+      "figure_id": "fig_uml_sequence",
+      "title": "UML Sequence Diagram of Asynchronous DES Fulfillment Lifecycle",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Illustrate end-to-end asynchronous event interactions across SimulationEngine, Dispatcher, PickTaskCommand, Robot, TrafficManager, DockStation, and ChargingStation.",
+      "aspect_ratio": "16:9"
+    },
+    {
+      "figure_id": "fig_fleet_and_ablations",
+      "title": "Fleet Capacity Scaling and Pluggable Strategy Ablations",
+      "plot_type": "plot",
+      "data_source": "experimental_log.md (Exp 1, Exp 2, Exp 3)",
+      "objective": "3-panel publication plot: (a) Ticks to 200 orders & Collision Boundaries vs Fleet Size (5..60), (b) Pathfinding Strategy latency vs collisions, (c) Assignment Strategy energy per heavy order.",
+      "aspect_ratio": "16:6"
+    },
+    {
+      "figure_id": "fig_closed_loop_des",
+      "title": "Closed-Loop Continuous DES Dynamics Over 800 Simulated Time Units",
+      "plot_type": "plot",
+      "data_source": "experimental_log.md (Exp 4)",
+      "objective": "2-panel time-series plot: (a) Cumulative Completed Orders & Queued Backlog vs Time, (b) Shelf Fill Stability (~44-45%) & Staggered Fleet Battery Average vs Time.",
+      "aspect_ratio": "16:6"
+    }
+  ],
+  "intro_related_work_plan": {
+    "introduction_strategy": {
+      "hook": "Autonomous Robotic Mobile Fulfillment Systems (RMFS) power modern high-density e-commerce warehouses, where fleet sizing, routing, slotting, and charging interact nonlinearly.",
+      "problem_gap": "Physical deployment errors are costly; practitioners and OOP engineers need an extensible, strictly encapsulated discrete event simulator (DES) that models heterogeneous robot fleets, capacity-constrained stations, and hot-swappable control policies without heavyweight external databases.",
+      "search_directions": [
+        "Robotic Mobile Fulfillment Systems (RMFS) Kiva warehouse overview and capacity planning",
+        "Multi-Agent Path Finding (MAPF) and Windowed Hierarchical Cooperative A* (WHCA*) in warehouses",
+        "Discrete Event Simulation (DES) fundamentals and object-oriented simulation modeling",
+        "Warehouse slotting optimization and genetic algorithms for facility layout"
+      ]
+    },
+    "related_work_strategy": [
+      {
+        "cluster": "Robotic Mobile Fulfillment Systems (RMFS) & Fleet Capacity Planning",
+        "queries": ["Wurman D'Andrea Mountz Kiva Systems", "Lamballais Roy De Koster RMFS throughput"]
+      },
+      {
+        "cluster": "Multi-Agent Path Finding & Cooperative Traffic Control",
+        "queries": ["Silver 2005 Cooperative Pathfinding WHCA*", "Stern et al 2019 Multi-Agent Pathfinding benchmark"]
+      },
+      {
+        "cluster": "Discrete Event Simulation & Object-Oriented Design Patterns",
+        "queries": ["Banks Carson Nelson Discrete-Event System Simulation", "Gamma Helm Johnson Vlissides Design Patterns"]
+      }
+    ]
+  },
+  "section_plan": {
+    "abstract": "One-paragraph summary of Amazonia DES architecture, OOP principles, customization studio, and key empirical findings (fleet scaling diminishing returns, Highway A* 43.7% collision reduction, Specialist Auction 16.5% energy savings).",
+    "sections": [
+      "1. Introduction",
+      "2. Related Work",
+      "3. System Architecture & Discrete Event Simulation Logic (with UML Class & Sequence Diagrams)",
+      "4. Object-Oriented Programming Principles & Design Patterns (dedicated subsections for Encapsulation/Information Hiding, Abstraction, Inheritance/Subtyping, Polymorphism, Composition/Reuse, Design Patterns, Exception Handling, Concurrency & File I/O — each with real Java code snippets)",
+      "5. Customization Framework & Interactive User Guide (Live Controls, Map Builder, Procedural Generator, Build & Run instructions)",
+      "6. Empirical Evaluation & Benchmarks (Exp 1-5 tables and figures)",
+      "7. Conclusion & Future Work"
+    ]
+  }
+}

@@ -1,31 +1,13 @@
-# Project Kickoff: Amazonia - Autonomous Fulfillment Center Simulation
+# Project Plan: Autonomous Fulfillment Center Discrete Event Simulator
 
-## Current Status
-- Phase: DES Upgrade & Engine Optimization [COMPLETED]
-- Maven Path: `/tmp/apache-maven-3.9.6/bin/mvn`
-- Verification: 26/26 tests passed (0 failures, 0 errors)
-
-## Key Fixes & Architecture Upgrades
-1. **Shelf Fill Ratio & Inventory Model** [COMPLETED]:
-   - Shelves start half-full because 50% split reserved empty slots for inbound stow tasks.
-   - Dynamic dock allocation integrated with initial inventory seeding.
-
-2. **Outbound Dock Balancing** [COMPLETED]:
-   - Bug: `dockIndex = 0` was local variable reset every tick, starving docks 2..9.
-   - Fixed with dynamic `DockDispatcher` selecting least loaded and shortest distance across all 10 outbound docks.
-
-3. **Battery Management & Charging** [COMPLETED]:
-   - Added proactive charging (<40% after mission) and opportunistic charging (<70% when idle).
-   - Added low battery lockout (<20%) in task auction to prevent dead robots.
-   - Charging stations actively charge robots to 100% and transition them back to idle fleet.
-
-4. **Discrete Event Simulation (DES) Engine (`com.amazonia.des`)** [COMPLETED]:
-   - Built deterministic min-heap `SimulationEngine` (`SimEvent`, `SimContext`).
-   - Built `CapacityResource` for resource constraint modeling.
-   - Built `DockDispatcher` for dynamic dock allocation.
-   - Integrated Hybrid DES into `WarehouseController.tick()`.
-
-5. **GUI & Log Synchronization** [COMPLETED]:
-   - Thread-safe snapshot list in `MetricsCollector` preventing race conditions.
-   - Added missing event types: `CHARGING_STARTED`, `CHARGING_COMPLETED`, `DOCK_ASSIGNED`, `ORDER_QUEUED`, `ROBOT_DISPATCHED`.
-   - Throttled EDT updates using `AtomicBoolean` to eliminate Swing EDT lag and lockstep logs with GUI.
+## Current Status — ALL EXAM DELIVERABLES COMPLETE
+- **Phase 1: DES Upgrade & Engine Optimization** [COMPLETED]
+- **Phase 2: Live Bug Audit & Deep Customization Push** [COMPLETED]
+- **Phase 3: Dock Anti-Jam, Authentic DES Calendar Execution & Closed-Loop Fulfillment** [COMPLETED]
+- **Phase 4: Intuitive Mission Control UI & 1-Click Customization Overhaul** [COMPLETED]
+- **Phase 5: Strict OOP Architecture Cleanup & Viewport Fit Fix** [COMPLETED] (`31/31` JUnit tests green, `com.warehouse.*` in `warehouse-sim/`)
+- **Phase 6: Academic Report, UML Diagrams & Benchmarks** [COMPLETED]
+  - Final compiled **29-page** PDF: `report/final_paper.pdf` (0 LaTeX/BibTeX errors, 9 verified citations)
+  - Modular LaTeX source: `report/latex_writeup/raw_draft_paper.tex` + `sections/01_intro_related.tex`..`06_engineering_and_appendices.tex`
+  - 10 verbatim DES benchmark experiments logged in `report/raw_materials/experimental_log.md`
+  - 8 publication 300-DPI figures & UML diagrams in `report/latex_writeup/figures/`: `fig_uml_class.png`, `fig_uml_sequence.png`, `fig_fleet_and_ablations.png`, `fig_closed_loop_des.png`, `fig_fleet_mix_and_priority.png`, `fig_dock_cap_and_battery_stress.png`, `fig_procedural_scalability.png`, `fig_robot_state_machine_and_slotting.png`

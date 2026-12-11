@@ -1,0 +1,66 @@
+\section{Customization Framework and Interactive User Guide}
+\label{sec:customization}
+
+A central requirement from the course proposal review was pushing customization depth to justify a two-developer engineering effort. Rather than scattering magic constants across classes, the simulator centralizes every structural and behavioral parameter inside \texttt{SimulationConfig} (Table~\ref{tab:config_params}) and exposes them through an ergonomic Swing Mission Control interface that keeps live controls directly beside the zoomable 2D warehouse floor.
+
+\begin{table}[t]
+\caption{Complete \texttt{SimulationConfig} parameter reference detailing ranges, defaults, and hot-swap behavior.}
+\label{tab:config_params}
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llllc}
+\toprule
+\textbf{Category} & \textbf{Parameter} & \textbf{Domain / Range} & \textbf{Default} & \textbf{Live Hot-Swap?} \\
+\midrule
+Layout & \texttt{scenarioSource} & \texttt{MEGA}, \texttt{BASIC}, \texttt{PROCEDURAL}, \texttt{FILE} & \texttt{MEGA\_WAREHOUSE} & Rebuild \\
+Layout & \texttt{gridWidth} $\times$ \texttt{gridHeight} & $[20, 120] \times [20, 100]$ tiles & $70 \times 60$ & Rebuild \\
+Layout & \texttt{shelfDensityPercent} & $10\%$--$75\%$ interior pods & $45\%$ & Rebuild \\
+Layout & \texttt{inboundDockCount} / \texttt{outboundDockCount} & $1$--$20$ docks per wall & $10$ / $10$ & Rebuild \\
+Layout & \texttt{chargerCount} & $1$--$40$ bays (North/South) & $25$ & Rebuild \\
+Layout & \texttt{dockCapacity} & $1$--$10$ robots/dock & $2$ & Rebuild \\
+\midrule
+Fleet & \texttt{fleetSize} & $1$--$120$ robots & $25$ (UI) & Live ($+1/-1$) \\
+Fleet & \texttt{fastRobotPercent} / \texttt{heavyRobotPercent} & $0\%$--$100\%$ (clamped $\le 100\%$) & $25\%$ / $20\%$ & Rebuild / Spawn \\
+Fleet & \texttt{staggerInitialBattery} & \texttt{true} ($52\%$--$100\%$) / \texttt{false} & \texttt{true} (UI) & Rebuild \\
+\midrule
+Orders & \texttt{orderProfile} & \texttt{MIXED}, \texttt{HIGH}, \texttt{HEAVY} & \texttt{MIXED} & Live Inject \\
+Orders & \texttt{initialOrderCount} & $0$--$2000$ orders & $200$ & Rebuild \\
+Orders & \texttt{continuousOrdersPer100Ticks} & $0$ (Batch) or $1$--$50$ / $100t$ & $0$ (Batch) & \textbf{Live} \\
+\midrule
+Policies & \texttt{pathfindingMode} & \texttt{HIGHWAY\_ASTAR}, \texttt{PURE\_ASTAR}, \texttt{GREEDY} & \texttt{HIGHWAY\_ASTAR} & \textbf{Live} \\
+Policies & \texttt{assignmentMode} & \texttt{BATTERY\_SPECIALIST}, \texttt{NEAREST}, \texttt{RR} & \texttt{BATTERY\_SPECIALIST} & \textbf{Live} \\
+Policies & \texttt{orderPriorityMode} & \texttt{PRIORITY}, \texttt{FIFO}, \texttt{HEAVIEST}, \texttt{LIGHTEST} & \texttt{PRIORITY\_FIRST} & \textbf{Live} \\
+Policies & \texttt{collisionMode} & \texttt{SMART\_EVASION}, \texttt{STRICT\_WAIT} & \texttt{SMART\_EVASION} & \textbf{Live} \\
+\midrule
+Energy & \texttt{lowBatteryThreshold} & $10\%$--$80\%$ proactive trigger & $35\%$ & \textbf{Live} \\
+Energy & \texttt{opportunisticChargeThreshold} & $20\%$--$95\%$ idle top-up & $70\%$ & \textbf{Live} \\
+Energy & \texttt{criticalBatteryLockout} & $5\%$--$50\%$ auction floor & $18\%$ & \textbf{Live} \\
+Energy & \texttt{batteryDrainMultiplier} & $0.2\times$--$5.0\times$ wear scale & $1.0\times$ & \textbf{Live} \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\subsection{Mission Control Interface and Interactive Map Builder}
+
+The Swing desktop interface (\texttt{MainWindow}) is organized around five workspace views (\texttt{Warehouse Floor}, \texttt{Live Telemetry}, \texttt{Fleet Table}, \texttt{Event Log}, and \texttt{Advanced Settings}) paired with a persistent top toolbar and a viewport-tracking right control dock (\texttt{SidebarPanel}):
+\begin{itemize}
+    \item \textbf{Top Toolbar (\texttt{HeaderPanel}):} Provides a unified \texttt{Pause/Run} toggle, single-tick \texttt{Step +1} button (allowing step-by-step DES inspection during live demonstrations), \texttt{Reset}, floor zoom controls (\texttt{- / Fit / +}), and separated \texttt{Queued} vs.\ \texttt{In-Flight} counters alongside \texttt{Active Fleet}, \texttt{Completed}, and \texttt{Throughput}. Startup defaults to Finite Batch Mode so users watch \texttt{Queued} and \texttt{In-Flight} drain cleanly to \texttt{0}.
+    \item \textbf{Live Controls Sub-Tab:} Offers four 1-click presets (\texttt{Balanced 25}, \texttt{Compact Demo 40x30}, \texttt{Live Rush Stream}, \texttt{Heavy Freight}), playback speed slider ($1\times$--$50\times$), \texttt{Stream: ON/OFF} toggle, \texttt{+20 Orders Now} burst injector, traffic density heatmap overlay, live \texttt{+1 Fast / +1 Heavy / +1 Standard / -1 Idle} fleet buttons (zero reset), and live Routing/Assigner/Priority dropdowns.
+    \item \textbf{Map Builder Sub-Tab:} Features an 8-button interactive brush palette (\texttt{Inspect Robot}, \texttt{Erase to Floor}, \texttt{Paint Shelf}, \texttt{Place Charger}, \texttt{Inbound Dock}, \texttt{Outbound Dock}, \texttt{Drop Fast Robot}, \texttt{Drop Heavy Robot}). Clicking or dragging on the live canvas invokes \texttt{WarehouseController.editTileLive}, which protects occupied or reserved tiles, updates the \texttt{Station} registry, re-analyzes \texttt{HighwayStrategy} corridors immediately, and invalidates the offscreen \texttt{BufferedImage} cache. A quick procedural generator and \texttt{Load / Save / CSV} buttons sit directly below the palette.
+    \item \textbf{Persistent Robot Inspector:} Clicking any robot on the floor draws its planned waypoint trajectory and displays live ID, coordinates, polymorphic class (\texttt{STANDARD}, \texttt{FAST}, \texttt{HEAVY}), \texttt{RobotState}, assigned order weight/priority, battery bar, and exact instantaneous power flow ($+\text{chargeRate}$ or $-\text{drainRate}$ per tick).
+\end{itemize}
+
+\subsection{Build, Test, and Execution Guide}
+
+The project uses Apache Maven with Java~17 and only two external dependencies: Jackson Databind (2.15.2) for JSON scenario I/O and JUnit (4/5) for automated verification. Listing~\ref{lst:cli} documents all entry points.
+
+\begin{lstlisting}[language=bash,caption={Maven commands to verify all 31 JUnit tests, launch the Swing simulator, or execute headless layout optimization.},label={lst:cli}]
+cd warehouse-sim
+mvn test                                                          # Execute all 10 suites (31/31 tests, ~5.4 s)
+mvn compile exec:java -Dexec.mainClass="com.warehouse.App"         # Launch interactive Swing Mission Control UI
+mvn compile exec:java -Dexec.mainClass="com.warehouse.App" \
+    -Dexec.args="--optimize"                                      # Run multi-threaded GeneticOptimizer
+\end{lstlisting}
