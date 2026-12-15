@@ -521,16 +521,9 @@ public class WarehousePanel extends JPanel {
             g2.setColor(robotColor);
             g2.fillRoundRect(agentX, agentY, agentSize, agentSize, 5, 5);
 
-            if (r instanceof FastRobot) {
-                g2.setColor(new Color(0, 255, 210, 215));
-                g2.drawRoundRect(agentX, agentY, agentSize, agentSize, 5, 5);
-            } else if (r instanceof HeavyCarrierRobot) {
-                g2.setColor(new Color(255, 195, 0, 225));
-                g2.drawRoundRect(agentX, agentY, agentSize, agentSize, 5, 5);
-            } else {
-                g2.setColor(new Color(0, 0, 0, 70));
-                g2.drawRoundRect(agentX, agentY, agentSize, agentSize, 5, 5);
-            }
+            // Polymorphic accent rim (zero instanceof checks)
+            g2.setColor(new Color(r.getAccentColorRgb(), true));
+            g2.drawRoundRect(agentX, agentY, agentSize, agentSize, 5, 5);
 
             if (r.hasLoad()) {
                 g2.setColor(Color.WHITE);

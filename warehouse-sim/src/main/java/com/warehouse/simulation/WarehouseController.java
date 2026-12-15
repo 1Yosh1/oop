@@ -149,10 +149,6 @@ public class WarehouseController {
     }
 
     public synchronized void applyConfigurationAndReset() {
-        if (!metricsCollector.getHistory().isEmpty()) {
-            metricsCollector.dumpToCSV("warehouse_metrics.csv");
-        }
-
         robots.clear();
         scheduledRobots.clear();
         Comparator<Order> cmp = config.buildOrderComparator();
@@ -281,7 +277,28 @@ public class WarehouseController {
         }
     }
 
-    public void scanForLocations() {
+    /**
+     * Clean public initializer for custom/evolved layouts without reflection hacks.
+     */
+    public synchronized void initializeCustomLayout(int robotCount) {
+        scanForLocations();
+        highwayManager.analyzeMap(grid);
+        spawnSmartFleet(robotCount);
+        loadOrders();
+    }
+
+    /**
+     * Replaces the active robot fleet safely (used by tests and custom scenario setups without reflection).
+     */
+    public synchronized void replaceRobots(List<Robot> customRobots) {
+        this.robots.clear();
+        this.scheduledRobots.clear();
+        if (customRobots != null) {
+            this.robots.addAll(customRobots);
+        }
+    }
+
+    public synchronized void scanForLocations() {
         List<Integer> dockRows = new ArrayList<>();
         for (int y = 0; y < grid.getHeight(); y++) {
             if (grid.getTile(0, y) == TileType.INBOUND_DOCK
@@ -303,6 +320,10 @@ public class WarehouseController {
             System.out.println("✅ BRAIN: Auto-cleared " + cleared + " blocking shelves on dock corridors.");
         }
 
+        indexFacilitiesFromGrid(dockRows, true);
+    }
+
+    private void indexFacilitiesFromGrid(List<Integer> dockRows, boolean ensureFallbackDocks) {
         inboundDocks.clear();
         outboundDocks.clear();
         chargers.clear();
@@ -316,6 +337,7 @@ public class WarehouseController {
 
         List<Point> primaryStaging = new ArrayList<>();
         List<Point> fallbackStaging = new ArrayList<>();
+        List<DockStation> discoveredDocks = new ArrayList<>();
 
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
@@ -324,13 +346,22 @@ public class WarehouseController {
                 Position pos = new Position(x, y);
                 if (t == TileType.INBOUND_DOCK) {
                     inboundDocks.add(p);
-                    stations.put(pos, new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap));
+                    DockStation ds = new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap);
+                    stations.put(pos, ds);
+                    discoveredDocks.add(ds);
                 } else if (t == TileType.OUTBOUND_DOCK) {
                     outboundDocks.add(p);
-                    stations.put(pos, new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap));
+                    DockStation ds = new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap);
+                    stations.put(pos, ds);
+                    discoveredDocks.add(ds);
                 } else if (t == TileType.SHELF) {
                     allShelfLocations.add(p);
-                    stations.put(pos, new ShelfStation("SHF-" + pos, pos));
+                    ShelfStation shf = new ShelfStation("SHF-" + pos, pos);
+                    Package existing = shelfInventory.get(p);
+                    if (existing != null) {
+                        shf.acceptStow("STOCK", existing);
+                    }
+                    stations.put(pos, shf);
                 } else if (t == TileType.CHARGING_STATION) {
                     chargers.add(p);
                     stations.put(pos, new ChargingStation("CHG-" + pos, pos));
@@ -352,23 +383,30 @@ public class WarehouseController {
             parkingSpots.addAll(fallbackStaging);
         }
 
-        if (inboundDocks.isEmpty()) {
-            Point fallbackIn = new Point(0, Math.min(5, h - 1));
-            inboundDocks.add(fallbackIn);
-            Position pos = Position.from(fallbackIn);
-            stations.put(pos, new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap));
-        }
-        if (outboundDocks.isEmpty()) {
-            Point fallbackOut = new Point(w - 1, Math.min(5, h - 1));
-            outboundDocks.add(fallbackOut);
-            Position pos = Position.from(fallbackOut);
-            stations.put(pos, new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap));
+        if (ensureFallbackDocks) {
+            if (inboundDocks.isEmpty()) {
+                Point fallbackIn = new Point(0, Math.min(5, h - 1));
+                inboundDocks.add(fallbackIn);
+                Position pos = Position.from(fallbackIn);
+                DockStation ds = new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap);
+                stations.put(pos, ds);
+                discoveredDocks.add(ds);
+            }
+            if (outboundDocks.isEmpty()) {
+                Point fallbackOut = new Point(w - 1, Math.min(5, h - 1));
+                outboundDocks.add(fallbackOut);
+                Position pos = Position.from(fallbackOut);
+                DockStation ds = new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap);
+                stations.put(pos, ds);
+                discoveredDocks.add(ds);
+            }
         }
 
         dockDispatcher.clear();
         activeInboundDockAllocations.clear();
-        for (Point d : inboundDocks) dockDispatcher.registerDock(d, cap);
-        for (Point d : outboundDocks) dockDispatcher.registerDock(d, cap);
+        for (DockStation dockStation : discoveredDocks) {
+            dockDispatcher.registerStation(dockStation);
+        }
     }
 
     /**
@@ -668,43 +706,7 @@ public class WarehouseController {
     }
 
     private void rebuildFacilityListsAfterEdit() {
-        inboundDocks.clear();
-        outboundDocks.clear();
-        chargers.clear();
-        parkingSpots.clear();
-        allShelfLocations.clear();
-        stations.clear();
-        int w = grid.getWidth();
-        int h = grid.getHeight();
-        int cap = config.getDockCapacity();
-        for (int x = 0; x < w; x++) {
-            for (int y = 0; y < h; y++) {
-                TileType t = grid.getTile(x, y);
-                Point p = new Point(x, y);
-                Position pos = new Position(x, y);
-                if (t == TileType.INBOUND_DOCK) {
-                    inboundDocks.add(p);
-                    stations.put(pos, new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap));
-                } else if (t == TileType.OUTBOUND_DOCK) {
-                    outboundDocks.add(p);
-                    stations.put(pos, new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap));
-                } else if (t == TileType.SHELF) {
-                    allShelfLocations.add(p);
-                    ShelfStation shf = new ShelfStation("SHF-" + pos, pos);
-                    if (shelfInventory.containsKey(p)) {
-                        shf.stow("STOCK", shelfInventory.get(p));
-                    }
-                    stations.put(pos, shf);
-                } else if (t == TileType.CHARGING_STATION) {
-                    chargers.add(p);
-                    stations.put(pos, new ChargingStation("CHG-" + pos, pos));
-                } else if (t == TileType.EMPTY && x >= 7 && x <= w - 8 && ((y >= 2 && y <= 4) || (y >= h - 4 && y <= h - 2))) {
-                    parkingSpots.add(p);
-                }
-            }
-        }
-        for (Point d : inboundDocks) dockDispatcher.registerDock(d, cap);
-        for (Point d : outboundDocks) dockDispatcher.registerDock(d, cap);
+        indexFacilitiesFromGrid(Collections.emptyList(), false);
     }
 
     // --- Encapsulated Domain State Mutations (Information Hiding) ---
@@ -715,13 +717,15 @@ public class WarehouseController {
         switch (type) {
             case INBOUND_DOCK -> {
                 if (!inboundDocks.contains(p)) inboundDocks.add(new Point(p));
-                stations.put(pos, new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap));
-                dockDispatcher.registerDock(p, cap);
+                DockStation dock = new DockStation("IN-" + pos, pos, DockStation.Direction.INBOUND, cap);
+                stations.put(pos, dock);
+                dockDispatcher.registerStation(dock);
             }
             case OUTBOUND_DOCK -> {
                 if (!outboundDocks.contains(p)) outboundDocks.add(new Point(p));
-                stations.put(pos, new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap));
-                dockDispatcher.registerDock(p, cap);
+                DockStation dock = new DockStation("OUT-" + pos, pos, DockStation.Direction.OUTBOUND, cap);
+                stations.put(pos, dock);
+                dockDispatcher.registerStation(dock);
             }
             case SHELF -> {
                 if (!allShelfLocations.contains(p)) allShelfLocations.add(new Point(p));
@@ -772,8 +776,8 @@ public class WarehouseController {
         shelfInventory.put(new Point(shelf), pkg);
         if (itemDesc != null) itemLocations.put(itemDesc, new Point(shelf));
         Station st = stations.get(Position.from(shelf));
-        if (st instanceof ShelfStation shelfStation) {
-            shelfStation.stow(itemDesc, pkg);
+        if (st != null) {
+            st.acceptStow(itemDesc, pkg);
         }
     }
 
@@ -782,8 +786,9 @@ public class WarehouseController {
         Package pkg = shelfInventory.remove(shelf);
         if (itemDesc != null) itemLocations.remove(itemDesc);
         Station st = stations.get(Position.from(shelf));
-        if (st instanceof ShelfStation shelfStation) {
-            shelfStation.pick();
+        if (st != null) {
+            Package stationPkg = st.dispensePick();
+            if (pkg == null) pkg = stationPkg;
         }
         return pkg;
     }
@@ -1013,10 +1018,13 @@ public class WarehouseController {
         return null;
     }
 
-    public Order getOrderForRobot(String robotId) { return robotAssignments.get(robotId); }
-    public boolean isShelfOccupied(int x, int y) { return shelfInventory.containsKey(new Point(x, y)); }
-    public Station getStationAt(Position pos) { return stations.get(pos); }
-    public Map<Position, Station> getStations() { return Collections.unmodifiableMap(stations); }
+    public synchronized Order getOrderForRobot(String robotId) { return robotAssignments.get(robotId); }
+    public synchronized boolean isShelfOccupied(int x, int y) {
+        Station st = stations.get(new Position(x, y));
+        return (st != null && st.hasStoredItem()) || shelfInventory.containsKey(new Point(x, y));
+    }
+    public synchronized Station getStationAt(Position pos) { return stations.get(pos); }
+    public synchronized Map<Position, Station> getStations() { return Collections.unmodifiableMap(new HashMap<>(stations)); }
 
     public void addObserver(PropertyChangeListener l) {
         support.removePropertyChangeListener(l);
@@ -1024,26 +1032,34 @@ public class WarehouseController {
     }
     public void removeObserver(PropertyChangeListener l) { support.removePropertyChangeListener(l); }
 
-    // --- Strictly Unmodifiable Read Views (Information Hiding Enforced) ---
-    public List<Point> getInboundDocks() { return Collections.unmodifiableList(inboundDocks); }
-    public List<Point> getOutboundDocks() { return Collections.unmodifiableList(outboundDocks); }
-    public List<Point> getChargers() { return Collections.unmodifiableList(chargers); }
-    public List<Point> getParkingSpots() { return Collections.unmodifiableList(parkingSpots); }
-    public List<Point> getAllShelfLocations() { return Collections.unmodifiableList(allShelfLocations); }
-    public Map<Point, Package> getShelfInventory() { return Collections.unmodifiableMap(shelfInventory); }
-    public Map<String, Point> getItemLocations() { return Collections.unmodifiableMap(itemLocations); }
-    public Set<Point> getReservedResources() { return Collections.unmodifiableSet(reservedResources); }
-    public Collection<Order> getInboundQueue() { return Collections.unmodifiableCollection(inboundQueue); }
-    public Collection<Order> getOutboundQueue() { return Collections.unmodifiableCollection(outboundQueue); }
-    public Map<String, Order> getRobotAssignments() { return Collections.unmodifiableMap(robotAssignments); }
-    public Set<String> getWarnedRobots() { return Collections.unmodifiableSet(warnedRobots); }
+    // --- Strictly Unmodifiable Thread-Safe Snapshot Read Views (Information Hiding Enforced) ---
+    public synchronized List<Point> getInboundDocks() { return Collections.unmodifiableList(copyPoints(inboundDocks)); }
+    public synchronized List<Point> getOutboundDocks() { return Collections.unmodifiableList(copyPoints(outboundDocks)); }
+    public synchronized List<Point> getChargers() { return Collections.unmodifiableList(copyPoints(chargers)); }
+    public synchronized List<Point> getParkingSpots() { return Collections.unmodifiableList(copyPoints(parkingSpots)); }
+    public synchronized List<Point> getAllShelfLocations() { return Collections.unmodifiableList(copyPoints(allShelfLocations)); }
+    public synchronized Map<Point, Package> getShelfInventory() { return Collections.unmodifiableMap(new HashMap<>(shelfInventory)); }
+    public synchronized Map<String, Point> getItemLocations() { return Collections.unmodifiableMap(new HashMap<>(itemLocations)); }
+    public synchronized Set<Point> getReservedResources() { return Collections.unmodifiableSet(new HashSet<>(copyPoints(reservedResources))); }
+    public synchronized Collection<Order> getInboundQueue() { return Collections.unmodifiableList(new ArrayList<>(inboundQueue)); }
+    public synchronized Collection<Order> getOutboundQueue() { return Collections.unmodifiableList(new ArrayList<>(outboundQueue)); }
+    public synchronized Map<String, Order> getRobotAssignments() { return Collections.unmodifiableMap(new HashMap<>(robotAssignments)); }
+    public synchronized Set<String> getWarnedRobots() { return Collections.unmodifiableSet(new HashSet<>(warnedRobots)); }
 
-    public void incrementOrdersCompleted() { ordersCompleted++; }
-    public int getOrdersCompleted() { return ordersCompleted; }
-    public double getAverageTaskCompletionTicks() {
+    private static List<Point> copyPoints(Collection<Point> src) {
+        List<Point> copy = new ArrayList<>(src.size());
+        for (Point p : src) {
+            copy.add(new Point(p));
+        }
+        return copy;
+    }
+
+    public synchronized void incrementOrdersCompleted() { ordersCompleted++; }
+    public synchronized int getOrdersCompleted() { return ordersCompleted; }
+    public synchronized double getAverageTaskCompletionTicks() {
         return ordersCompleted > 0 ? (totalCompletionLatencyTicks / ordersCompleted) : 0.0;
     }
-    public double getShelfOccupancyPercent() {
+    public synchronized double getShelfOccupancyPercent() {
         return allShelfLocations.isEmpty() ? 0.0 : (100.0 * shelfInventory.size() / allShelfLocations.size());
     }
     public long getDesEventsProcessed() { return simulationEngine.getProcessedEventCount(); }
@@ -1055,7 +1071,7 @@ public class WarehouseController {
     public StuckMonitor getStuckMonitor() { return stuckMonitor; }
     public SimulationEngine getSimulationEngine() { return simulationEngine; }
     public DockDispatcher getDockDispatcher() { return dockDispatcher; }
-    public long getTickCount() { return tickCount; }
+    public synchronized long getTickCount() { return tickCount; }
 
     public synchronized List<Robot> getRobots() { return new ArrayList<>(robots); }
 

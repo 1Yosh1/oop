@@ -1,19 +1,23 @@
 package com.warehouse;
 
 import com.warehouse.io.InvalidScenarioException;
+import com.warehouse.io.ScenarioLoader;
 import com.warehouse.model.*;
 import com.warehouse.model.Package;
 import com.warehouse.simulation.*;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
+import java.io.File;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Academic verification suite proving all 5 design patterns and custom exceptions.
+ * Academic verification suite proving OOP design patterns, peer-to-peer interactions,
+ * polymorphic station delegation, and real boundary exception handling.
  */
 public class DesignPatternsVerificationTest {
 
@@ -22,11 +26,14 @@ public class DesignPatternsVerificationTest {
     public void testAgentFactory() {
         Robot standard = AgentFactory.createRobot("STANDARD", "R-STD", 2, 2);
         Robot fast = AgentFactory.createRobot("FAST", "R-FAST", 4, 4);
+        Robot heavy = AgentFactory.createRobot("HEAVY", "R-HVY", 6, 6);
 
-        assertTrue(standard instanceof StandardRobot, "Standard type must yield StandardRobot");
-        assertTrue(fast instanceof FastRobot, "Fast type must yield FastRobot");
-        assertEquals("R-STD", standard.getId());
-        assertEquals("R-FAST", fast.getId());
+        assertInstanceOf(StandardRobot.class, standard);
+        assertInstanceOf(FastRobot.class, fast);
+        assertInstanceOf(HeavyCarrierRobot.class, heavy);
+        assertEquals("STANDARD", standard.getTypeLabel());
+        assertEquals("FAST", fast.getTypeLabel());
+        assertEquals("HEAVY", heavy.getTypeLabel());
     }
 
     @Test
@@ -46,20 +53,31 @@ public class DesignPatternsVerificationTest {
     }
 
     @Test
-    @DisplayName("Strategy Pattern: PathfindingStrategy dynamic algorithm swapping")
+    @DisplayName("Strategy Pattern: All 3 AbstractGridPathfinder subclasses respect physical obstacles")
     public void testStrategyPattern() {
-        PathfindingStrategy manhattan = new ManhattanStrategy();
-        HighwayStrategy highway = new HighwayStrategy();
+        Grid grid = new Grid(12, 12);
+        // Place vertical shelf wall with a gap at y=10
+        for (int y = 0; y < 10; y++) {
+            grid.setTile(5, y, TileType.SHELF);
+        }
+        Point start = new Point(2, 2);
+        Point end = new Point(8, 2);
 
-        assertNotNull(manhattan, "Manhattan strategy must be instantiable");
-        assertNotNull(highway, "Highway strategy must be instantiable");
+        List<PathfindingStrategy> strategies = List.of(
+                new AStarStrategy(),
+                new GreedyPathStrategy(),
+                new HighwayStrategy()
+        );
 
-        Grid grid = new Grid(20, 20);
-        Point start = new Point(1, 1);
-        Point end = new Point(5, 5);
-
-        var path = manhattan.computePath(start, end, grid);
-        assertNotNull(path, "Strategy computePath must return calculated path");
+        for (PathfindingStrategy strategy : strategies) {
+            List<Point> path = strategy.computePath(start, end, grid);
+            assertFalse(path.isEmpty(), strategy.getClass().getSimpleName() + " must route around shelf wall");
+            assertEquals(end, path.get(path.size() - 1));
+            for (Point step : path) {
+                assertNotEquals(TileType.SHELF, grid.getTile(step.x, step.y),
+                        strategy.getClass().getSimpleName() + " must never cut through shelf walls");
+            }
+        }
     }
 
     @Test
@@ -83,19 +101,47 @@ public class DesignPatternsVerificationTest {
     }
 
     @Test
-    @DisplayName("Custom Exceptions: Verification of academic exceptions hierarchy")
+    @DisplayName("Custom Exceptions: Real boundary triggers for unchecked WarehouseException & checked InvalidScenarioException")
     public void testCustomExceptions() {
-        assertThrows(BatteryDepletedException.class, () -> {
-            Robot r = new Robot("R-FAIL", 0, 0);
-            r.setBatteryLevel(0.0);
-        });
+        // 1. BatteryDepletedException (unchecked domain exception extending WarehouseException)
+        Robot r = new StandardRobot("R-FAIL", 0, 0);
+        BatteryDepletedException bde = assertThrows(BatteryDepletedException.class, () -> r.setBatteryLevel(0.0));
+        assertInstanceOf(WarehouseException.class, bde);
 
-        assertThrows(GridCollisionException.class, () -> {
-            throw new GridCollisionException("Simulated collision");
-        });
+        // 2. GridCollisionException thrown by real Grid.validateMoveTarget boundary
+        Grid grid = new Grid(10, 10);
+        grid.setTile(4, 4, TileType.SHELF);
+        GridCollisionException gce = assertThrows(GridCollisionException.class,
+                () -> grid.validateMoveTarget(new Position(4, 4), new Position(9, 9), false));
+        assertInstanceOf(WarehouseException.class, gce);
 
-        assertThrows(InvalidScenarioException.class, () -> {
-            throw new InvalidScenarioException("Malformed layout dimensions");
-        });
+        // 3. InvalidScenarioException (true checked Exception) thrown by real ScenarioLoader boundary
+        assertFalse(RuntimeException.class.isAssignableFrom(InvalidScenarioException.class),
+                "InvalidScenarioException must be a true checked exception");
+        assertThrows(InvalidScenarioException.class,
+                () -> ScenarioLoader.loadFromFile(new File("nonexistent_scenario_xyz.json"), grid));
+    }
+
+    @Test
+    @DisplayName("P2P Interaction: Robot directly negotiates yield and interacts polymorphically with Station")
+    public void testPeerToPeerYieldAndStationPolymorphism() {
+        Grid grid = new Grid(10, 10);
+        Robot approaching = new FastRobot("R-FAST", 4, 5);
+        Robot blocker = new StandardRobot("R-BLOCK", 5, 5);
+
+        boolean yielded = blocker.tryYieldTo(approaching, grid, p -> p.equals(new Point(4, 5)));
+        assertTrue(yielded, "Blocker robot must sidestep directly for approaching peer");
+        assertNotEquals(new Position(5, 5), blocker.getPosition());
+        assertNotEquals(new Position(4, 5), blocker.getPosition());
+
+        Station shelf = new ShelfStation("SHF-1", new Position(2, 2));
+        Station dock = new DockStation("IN-1", new Position(0, 2), DockStation.Direction.INBOUND, 2);
+        Package pkg = new Package(15.0, Package.Priority.NORMAL);
+
+        assertTrue(shelf.acceptStow("BOX-1", pkg));
+        assertTrue(shelf.hasStoredItem());
+        assertEquals(pkg, shelf.dispensePick());
+        assertFalse(shelf.hasStoredItem());
+        assertFalse(dock.acceptStow("BOX-1", pkg), "DockStation must reject shelf stow polymorphically");
     }
 }

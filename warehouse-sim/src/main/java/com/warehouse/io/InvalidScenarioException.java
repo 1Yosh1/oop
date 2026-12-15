@@ -1,10 +1,10 @@
 package com.warehouse.io;
 
 /**
- * Thrown when scenario configuration JSON contains invalid grid dimensions,
- * overlapping entities, or broken layout constraints.
+ * Checked exception thrown when scenario configuration JSON is missing, malformed,
+ * or violates warehouse layout constraints.
  */
-public class InvalidScenarioException extends RuntimeException {
+public class InvalidScenarioException extends Exception {
     public InvalidScenarioException(String message) {
         super(message);
     }

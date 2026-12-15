@@ -1,17 +1,13 @@
 package com.warehouse.simulation;
 
-import com.warehouse.model.FastRobot;
-import com.warehouse.model.HeavyCarrierRobot;
 import com.warehouse.model.Order;
-import com.warehouse.model.Package;
 import com.warehouse.model.Robot;
 
 import java.awt.Point;
-import java.util.List;
 
 /**
  * Auction-based task assigner balancing Manhattan distance, battery reserves,
- * and polymorphic robot specialization affinity (FastRobot for priority/light, HeavyCarrierRobot for heavy).
+ * and dynamic polymorphic robot affinity via {@link Robot#getTaskAffinity(com.warehouse.model.Package)}.
  */
 public class BatteryAwareAssigner implements TaskAssignmentStrategy {
 
@@ -30,29 +26,10 @@ public class BatteryAwareAssigner implements TaskAssignmentStrategy {
             bid += 150.0;
         }
 
-        // Polymorphic specialization affinity bonus
+        // True runtime polymorphism: no instanceof or downcasting
         if (order != null && order.getPackage() != null) {
-            Package pkg = order.getPackage();
-            if (r instanceof HeavyCarrierRobot && pkg.getWeight() >= 20.0) {
-                bid *= 0.65; // HeavyCarrierRobot favored for heavy payloads
-            } else if (r instanceof FastRobot && (pkg.getPriority() == Package.Priority.HIGH || pkg.getWeight() <= 12.0)) {
-                bid *= 0.70; // FastRobot favored for urgent or lightweight picks
-            }
+            bid *= r.getTaskAffinity(order.getPackage());
         }
         return bid;
-    }
-
-    @Override
-    public Robot selectRobot(List<Robot> candidates, Point target, Order order, SimulationConfig config) {
-        Robot best = null;
-        double bestBid = Double.MAX_VALUE;
-        for (Robot r : candidates) {
-            double bid = calculateBid(r, target, order, config);
-            if (bid < bestBid) {
-                bestBid = bid;
-                best = r;
-            }
-        }
-        return best;
     }
 }

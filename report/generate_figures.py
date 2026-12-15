@@ -244,43 +244,43 @@ def generate_uml_class():
     abs_agent = draw_uml_class(
         ax, 19.2, 54.5, 19.2, 6.2,
         "AbstractAgent", stereotype="abstract",
-        fields=["- id: String", "- position: Position"],
-        methods=["+ tick(ctx: SimContext)", "+ getPosition(): Position"],
+        fields=["- id: String", "- x: int, y: int"],
+        methods=["+ tick(grid, agents)", "+ getPosition(): Position"],
         header_bg="#1E40AF", border_col="#1E40AF"
     )
 
     robot = draw_uml_class(
-        ax, 18.0, 44.3, 21.8, 7.6,
-        "Robot",
-        fields=["- battery: double", "- state: RobotState", "- carrying: Package"],
-        methods=["+ getStepDuration(): double", "+ getBaseMoveDrain(): double", "+ getChargeRatePerTick(): double"],
-        header_bg="#2563EB", border_col="#1E40AF"
+        ax, 17.5, 44.3, 22.8, 7.6,
+        "Robot", stereotype="abstract",
+        fields=["- battery: double, state: RobotState", "- load: Package"],
+        methods=["+ getStepDuration() / getTaskAffinity()", "+ tryYieldTo(...) / interactWithStation(...)"],
+        header_bg="#2563EB", border_col="#1E40AF", body_fs=6.6
     )
 
     agent_factory = draw_uml_class(
         ax, 2.0, 46.2, 11.4, 5.2,
         "AgentFactory", stereotype="factory",
-        methods=["+ createRobot(", "   type, id, pos)"],
+        methods=["+ createRobot(", "   type, id, x, y)"],
         header_bg="#334155", border_col="#334155", title_fs=8.3, body_fs=6.9
     )
 
     std_r = draw_uml_class(
         ax, 2.0, 37.0, 13.8, 4.9,
         "StandardRobot",
-        methods=["+ step: 1.00 / 1.05", "+ drain: 1.0x"],
-        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.2, body_fs=7.0
+        methods=["+ step: 1.00 / 1.05", "+ drain: 0.020 | 0.005/kg"],
+        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.2, body_fs=6.5
     )
     fast_r = draw_uml_class(
         ax, 17.0, 37.0, 13.8, 4.9,
         "FastRobot",
-        methods=["+ step: 0.50 / 0.85", "+ drain: 1.3x"],
-        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.2, body_fs=7.0
+        methods=["+ step: 0.50 / 0.85", "+ drain: 0.014 | aff: 0.70"],
+        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.2, body_fs=6.5
     )
     heavy_r = draw_uml_class(
         ax, 32.0, 37.0, 13.8, 4.9,
         "HeavyCarrierRobot",
-        methods=["+ step: 1.00 / 1.15", "+ heavyDrain: 0.5x"],
-        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.0, body_fs=7.0
+        methods=["+ step: 1.00 / 1.15", "+ wt: 0.0018/kg | aff: 0.65"],
+        header_bg="#3B82F6", border_col="#1D4ED8", title_fs=8.0, body_fs=6.3
     )
 
     # Inheritance: Robot -> AbstractAgent
@@ -307,49 +307,49 @@ def generate_uml_class():
     # ZONE 2 (Top-Right): Station Hierarchy & Value Objects
     # -------------------------------------------------------------------------
     station = draw_uml_class(
-        ax, 53.5, 48.2, 21.5, 8.6,
+        ax, 53.5, 48.2, 22.0, 8.6,
         "Station", stereotype="abstract",
         fields=["- position: Position", "- resource: CapacityResource"],
-        methods=["+ getServiceDuration(): double", "+ tryAcquire(agentId): boolean", "+ release(agentId): void"],
-        header_bg="#065F46", border_col="#065F46"
+        methods=["+ getServiceDuration(): double", "+ requestAccess(...) / releaseAccess(...)", "+ acceptStow(...) / dispensePick()"],
+        header_bg="#065F46", border_col="#065F46", body_fs=6.6
     )
 
     cap_res = draw_uml_class(
         ax, 79.5, 54.6, 18.4, 5.9,
-        "CapacityResource",
-        fields=["- capacity: int", "- holders: Set<String>"],
-        methods=["+ acquire(id) / release(id)"],
-        header_bg="#0F766E", border_col="#065F46", title_fs=8.3, body_fs=7.0
+        "CapacityResource", stereotype="com.warehouse.des",
+        fields=["- capacity: int", "- waitQueue: Queue"],
+        methods=["+ acquire(...) / release(ctx)"],
+        header_bg="#0F766E", border_col="#065F46", title_fs=8.1, body_fs=6.7
     )
 
     pos_rec = draw_uml_class(
         ax, 79.5, 47.0, 18.4, 5.8,
         "Position", stereotype="record",
         fields=["+ x: int, y: int"],
-        methods=["+ manhattanTo(other): int"],
-        header_bg="#0F766E", border_col="#065F46", title_fs=8.3, body_fs=7.0
+        methods=["+ manhattanDistanceTo(o): int"],
+        header_bg="#0F766E", border_col="#065F46", title_fs=8.3, body_fs=6.6
     )
 
     dock_st = draw_uml_class(
         ax, 53.5, 37.2, 14.2, 6.2,
         "DockStation",
-        fields=["- isInbound: boolean"],
-        methods=["+ getServiceDuration()", "+ isInbound(): boolean"],
-        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.9
+        fields=["- direction: Direction"],
+        methods=["+ getServiceDuration()", "+ getDirection(): Direction"],
+        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.6
     )
     chg_st = draw_uml_class(
         ax, 68.6, 37.2, 14.2, 6.2,
         "ChargingStation",
-        fields=["- chargeRate: double"],
-        methods=["+ getServiceDuration()", "+ getChargeRate()"],
-        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.9
+        fields=["(capacity = 1 bay)"],
+        methods=["+ getServiceDuration(): 1.0", "+ getTileType(): CHARGING"],
+        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.5
     )
     shf_st = draw_uml_class(
         ax, 83.7, 37.2, 14.2, 6.2,
         "ShelfStation",
-        fields=["- stored: Package"],
-        methods=["+ store(pkg) / pick()", "+ isOccupied(): boolean"],
-        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.9
+        fields=["- storedPackage: Package"],
+        methods=["+ acceptStow() / dispensePick()", "+ hasStoredItem(): boolean"],
+        header_bg="#059669", border_col="#065F46", title_fs=8.2, body_fs=6.4
     )
 
     # Composition: Station ◆── CapacityResource & Position
@@ -444,8 +444,8 @@ def generate_uml_class():
         ax, 60.5, 22.8, 30.2, 8.4,
         "WarehouseController",
         fields=["- grid: Grid, engine: SimulationEngine", "- dispatcher: Dispatcher, traffic: TrafficManager"],
-        methods=["+ step(): void, + assignOrderToRobot(...)", "+ getRobots() / getStations(): unmodifiable"],
-        header_bg="#5B21B6", border_col="#5B21B6", title_fs=8.9, body_fs=7.0
+        methods=["+ tick(): void, + assignOrderToRobot(...)", "+ getRobots() / getStations(): unmodifiable"],
+        header_bg="#5B21B6", border_col="#5B21B6", title_fs=8.9, body_fs=6.9
     )
 
     p_strat = draw_uml_class(
@@ -457,22 +457,22 @@ def generate_uml_class():
     a_strat = draw_uml_class(
         ax, 68.7, 13.8, 15.2, 5.2,
         "TaskAssignmentStrategy", stereotype="interface",
-        methods=["+ selectRobot(order, ...)"],
-        header_bg="#7C3AED", border_col="#5B21B6", title_fs=7.4, body_fs=6.7
+        methods=["+ calculateBid(...)", "+ default selectRobot(...)"],
+        header_bg="#7C3AED", border_col="#5B21B6", title_fs=7.4, body_fs=6.5
     )
     t_cmd = draw_uml_class(
         ax, 84.7, 13.8, 13.2, 5.2,
         "TaskCommand", stereotype="interface",
-        methods=["+ execute(ctx): boolean"],
-        header_bg="#7C3AED", border_col="#5B21B6", title_fs=7.6, body_fs=6.7
+        methods=["+ execute(): void", "+ getOrigin() / getDest()"],
+        header_bg="#7C3AED", border_col="#5B21B6", title_fs=7.6, body_fs=6.5
     )
 
     # Implementations compact boxes
     p_impl = draw_uml_class(
         ax, 53.5, 6.0, 14.4, 5.4,
-        "Pathfinders",
+        "AbstractGridPathfinder",
         methods=["HighwayStrategy", "AStarStrategy", "GreedyPathStrategy"],
-        header_bg="#8B5CF6", border_col="#5B21B6", title_fs=7.7, body_fs=6.8
+        header_bg="#8B5CF6", border_col="#5B21B6", title_fs=7.1, body_fs=6.7
     )
     a_impl = draw_uml_class(
         ax, 68.7, 6.0, 15.2, 5.4,
@@ -683,29 +683,29 @@ def generate_uml_sequence():
 
     # Phase 1: Order Arrival & Assignment
     draw_msg("SimulationEngine", "Dispatcher", 55.8, "1: OrderArrivalEvent.execute(ctx)", color=NAVY)
-    draw_msg("Dispatcher", "TaskCommand", 53.0, "2: new PickTaskCommand(order, selectedRobot)", color="#0F766E")
+    draw_msg("Dispatcher", "TaskCommand", 53.0, "2: new PickTaskCommand(ctrl, worker, order, ...)", color="#0F766E")
     draw_msg("Dispatcher", "SimulationEngine", 50.2, "3: schedule(TaskStartEvent, t)", dashed=True, color="#0F766E")
 
     # Phase 2: Command Execution & Pathing
-    draw_msg("SimulationEngine", "TaskCommand", 46.8, "4: TaskStartEvent -> cmd.execute(ctx)", color="#6D28D9")
-    draw_msg("TaskCommand", "Robot", 43.9, "5: assignOrder(order) & computeAwarePath()", color="#6D28D9")
+    draw_msg("SimulationEngine", "TaskCommand", 46.8, "4: TaskStartEvent -> pickCmd.execute()", color="#6D28D9")
+    draw_msg("TaskCommand", "Robot", 43.9, "5: startPicking(shelf) & computeAwarePath()", color="#6D28D9")
     draw_msg("TaskCommand", "SimulationEngine", 41.2, "6: schedule(MoveEvent, t + dt_step)", dashed=True, color="#6D28D9")
 
     # Phase 3: Movement Loop
     draw_msg("SimulationEngine", "Robot", 36.4, "7: MoveEvent.execute(ctx)", color="#1D4ED8")
     draw_msg("Robot", "TrafficManager", 33.8, "8: Grid.validateMoveTarget(nextPos)", color="#C2410C")
-    draw_msg("TrafficManager", "Robot", 31.1, "9: OK / resolve GridCollisionException", dashed=True, color="#C2410C")
+    draw_msg("TrafficManager", "Robot", 31.1, "9: OK / blocker.tryYieldTo(r) on GridCollisionException", dashed=True, color="#C2410C")
     draw_msg("Robot", "SimulationEngine", 28.1, "10: schedule(MoveEvent, t + robot.getStepDuration())", dashed=True, color="#1D4ED8")
 
     # Phase 4: Dock Service & Completion
-    draw_msg("SimulationEngine", "Station", 24.3, "11: DockServiceEvent -> tryAcquire() & load/unload", color="#047857")
+    draw_msg("SimulationEngine", "Station", 24.3, "11: DockServiceEvent -> interactWithStation() & stow/pick", color="#047857")
     draw_msg("Station", "SimulationEngine", 21.3, "12: schedule(TaskCompleteEvent, t + getServiceDuration())", dashed=True, color="#047857")
     draw_msg("SimulationEngine", "Robot", 18.2, "13: TaskCompleteEvent -> releaseDock(), logMetric(), checkBattery()", color=NAVY)
 
     # Phase 5: Optional Staggered Charging
-    draw_msg("Robot", "Station", 12.6, "14: routeToCharger() & acquire(ChargingStation)", color="#047857")
+    draw_msg("Robot", "Station", 12.6, "14: routeToCharger() & chargerStation.requestAccess(...)", color="#047857")
     draw_msg("Station", "SimulationEngine", 9.8, "15: schedule(ChargingCompletedEvent, t + dt_charge)", dashed=True, color="#047857")
-    draw_msg("SimulationEngine", "Robot", 6.9, "16: ChargingCompletedEvent -> battery=100%, state=IDLE", color=NAVY)
+    draw_msg("SimulationEngine", "Robot", 6.9, "16: ChargingCompletedEvent -> releaseAccess(), state=IDLE", color=NAVY)
 
     out_path = os.path.join(OUT_DIR, "fig_uml_sequence.png")
     fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.18)

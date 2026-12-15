@@ -3,7 +3,7 @@ package com.warehouse.model;
 /**
  * Thrown when a robot's battery level reaches zero.
  */
-public class BatteryDepletedException extends RuntimeException {
+public class BatteryDepletedException extends WarehouseException {
     public BatteryDepletedException(String message) {
         super(message);
     }

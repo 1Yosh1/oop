@@ -1,41 +1,563 @@
 \section{Object-Oriented Programming Principles and Design Patterns}
 \label{sec:oop_principles}
 
-A core requirement of this project is demonstrating disciplined, production-grade Object-Oriented Programming rather than superficial syntax. Every OOP principle below is enforced structurally in live execution and verified by automated JUnit assertions.
+A central goal of this project is demonstrating disciplined, production-grade Object-Oriented Programming where architectural guarantees are enforced structurally by Java's type system, visibility boundaries, and runtime dispatch rather than ad hoc conditionals. Every principle below is extracted directly from the active codebase and verified by the automated JUnit~5 test suite.
 
-\subsection{Encapsulation and Information Hiding}
+\subsection{Modularity}
 
-Domain value objects (\texttt{Position} record, \texttt{Package}) expose immutable read-only state via \texttt{private final} fields, preventing aliased coordinate or payload corruption across threads. At the coordinator level, \texttt{WarehouseController} strictly hides its internal \texttt{HashMap}s, \texttt{HashSet}s, and \texttt{PriorityQueue}s behind unmodifiable collection views (\texttt{Collections.unmodifiableList/Map/Set/Collection}). All state transitions must flow through synchronized domain methods (\texttt{storeItemOnShelf}, \texttt{pickItemFromShelf}, \texttt{reserveResource}, \texttt{assignOrderToRobot}, \texttt{registerFacility}) that atomically keep inventory maps and polymorphic \texttt{ShelfStation} objects consistent (Listing~\ref{lst:encapsulation}).
+The codebase partitions 66 main Java classes across seven functional sub-packages under \texttt{com.warehouse}---namely \texttt{model}, \texttt{des}, \texttt{des.events}, \texttt{simulation}, \texttt{optimizer}, \texttt{io}, and \texttt{ui}---anchored by the root launcher package \texttt{com.warehouse} (\texttt{App}, \texttt{OptimizerRunner}). Dependency arrows flow strictly toward lower domain abstractions without circular coupling:
+\begin{itemize}
+    \item \texttt{com.warehouse.model} encapsulates pure domain entities (\texttt{AbstractAgent}, \texttt{Robot}, \texttt{Station}, \texttt{Grid}, \texttt{Order}, \texttt{Package}, \texttt{Position}) and unchecked domain exceptions, referencing only \texttt{CapacityResource} and \texttt{SimContext} from \texttt{des} for station resource access.
+    \item \texttt{com.warehouse.des} and \texttt{com.warehouse.des.events} implement a domain-agnostic discrete-event clock (\texttt{SimulationEngine}), \texttt{CapacityResource}, \texttt{DockDispatcher}, and six typed \texttt{AbstractSimEvent} subclasses.
+    \item \texttt{com.warehouse.io} maintains a strict unidirectional dependency \texttt{io} $\to$ \texttt{model}: both \texttt{ScenarioLoader} and \texttt{ScenarioWriter.saveScenario(Grid, List<Robot>, String)} operate purely on \texttt{Grid}, \texttt{Robot}, \texttt{TileType}, and \texttt{AgentFactory}, completely eliminating any circular dependency with \texttt{WarehouseController} or \texttt{com.warehouse.simulation} (Listing~\ref{lst:modularity}).
+    \item \texttt{com.warehouse.simulation}, \texttt{com.warehouse.optimizer}, and \texttt{com.warehouse.ui} compose and observe the model without inverting persistence or kernel boundaries.
+\end{itemize}
 
-\begin{lstlisting}[caption={Immutable \texttt{Position} value object and strict information hiding via unmodifiable collection views in \texttt{WarehouseController}.},label={lst:encapsulation}]
-// com.warehouse.model.Position (Immutable Value Object)
-public record Position(int x, int y) {
-    public static Position from(Point p) { return p == null ? null : new Position(p.x, p.y); }
-    public int manhattanDistanceTo(Position other) {
-        return Math.abs(this.x - other.x) + Math.abs(this.y - other.y);
+\begin{lstlisting}[caption={Unidirectional \texttt{io} $\to$ \texttt{model} modularity in \texttt{ScenarioWriter.saveScenario} with zero \texttt{WarehouseController} dependency.},label={lst:modularity}]
+// com.warehouse.io.ScenarioWriter (Depends strictly on com.warehouse.model)
+package com.warehouse.io;
+
+import com.warehouse.model.Grid;
+import com.warehouse.model.Robot;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.List;
+
+public class ScenarioWriter {
+    public static void saveScenario(Grid grid, List<Robot> robots, String filename) throws IOException {
+        if (grid == null) {
+            throw new IllegalArgumentException("Grid must not be null");
+        }
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode rootNode = mapper.createObjectNode();
+
+        rootNode.put("width", grid.getWidth());
+        rootNode.put("height", grid.getHeight());
+
+        ArrayNode robotsNode = mapper.createArrayNode();
+        if (robots != null) {
+            for (Robot robot : robots) {
+                ObjectNode robotNode = mapper.createObjectNode();
+                robotNode.put("id", robot.getId());
+                robotNode.put("x", robot.getX());
+                robotNode.put("y", robot.getY());
+                robotNode.put("robotType", robot.getTypeLabel());
+                robotsNode.add(robotNode);
+            }
+        }
+        rootNode.set("robots", robotsNode);
+
+        ArrayNode gridNode = mapper.createArrayNode();
+        for (int x = 0; x < grid.getWidth(); x++) {
+            for (int y = 0; y < grid.getHeight(); y++) {
+                ObjectNode tileNode = mapper.createObjectNode();
+                tileNode.put("x", x);
+                tileNode.put("y", y);
+                tileNode.put("type", grid.getTile(x, y).name());
+                gridNode.add(tileNode);
+            }
+        }
+        rootNode.set("grid", gridNode);
+
+        mapper.writerWithDefaultPrettyPrinter().writeValue(new File(filename), rootNode);
     }
-    public Position offset(int dx, int dy) { return new Position(x + dx, y + dy); }
 }
+\end{lstlisting}
 
-// com.warehouse.simulation.WarehouseController (Strict Information Hiding)
-public Set<Point> getReservedResources()      { return Collections.unmodifiableSet(reservedResources); }
-public Map<Point, Package> getShelfInventory(){ return Collections.unmodifiableMap(shelfInventory); }
-public Collection<Order> getInboundQueue()    { return Collections.unmodifiableCollection(inboundQueue); }
-public Map<String, Order> getRobotAssignments(){ return Collections.unmodifiableMap(robotAssignments); }
+\subsection{Hierarchy}
 
-public synchronized void storeItemOnShelf(Point shelf, String itemDesc, Package pkg) {
-    if (shelf == null || pkg == null) return;
-    shelfInventory.put(new Point(shelf), pkg);
-    if (itemDesc != null) itemLocations.put(itemDesc, new Point(shelf));
-    if (stations.get(Position.from(shelf)) instanceof ShelfStation st) st.stow(itemDesc, pkg);
-}
+Four explicit domain and simulation hierarchies structure generalization and specialization across the codebase (complemented by strategy and command hierarchies in \texttt{com.warehouse.simulation}):
+\begin{enumerate}
+    \item \textbf{Mobile Agent Hierarchy:} \texttt{AbstractAgent} $\rightarrow$ \texttt{Robot} $\rightarrow$ \{\texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}\}.
+    \item \textbf{Physical Station Hierarchy:} \texttt{Station} $\rightarrow$ \{\texttt{DockStation}, \texttt{ChargingStation}, \texttt{ShelfStation}\}.
+    \item \textbf{DES Event Hierarchy:} \texttt{SimEvent} $\leftarrow$ \texttt{AbstractSimEvent} $\rightarrow$ \{\texttt{OrderArrivalEvent}, \texttt{TaskStartEvent}, \texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent}\}.
+    \item \textbf{Typed Exception Hierarchy:} \texttt{RuntimeException} $\leftarrow$ \texttt{WarehouseException} $\rightarrow$ \{\texttt{BatteryDepletedException}, \texttt{GridCollisionException}\}, paired with the checked persistence boundary \texttt{Exception} $\leftarrow$ \texttt{InvalidScenarioException}.
+\end{enumerate}
+Listing~\ref{lst:hierarchy} summarizes the exact type declarations defining these four hierarchies.
+
+\begin{lstlisting}[caption={Exact class and interface declarations forming the four core OOP hierarchies.},label={lst:hierarchy}]
+// 1. Mobile Agent Hierarchy (com.warehouse.model)
+public abstract class AbstractAgent { /* ... */ }
+public abstract class Robot extends AbstractAgent { /* ... */ }
+public class StandardRobot extends Robot { /* ... */ }
+public class FastRobot extends Robot { /* ... */ }
+public class HeavyCarrierRobot extends Robot { /* ... */ }
+
+// 2. Physical Station Hierarchy (com.warehouse.model)
+public abstract class Station { /* ... */ }
+public class DockStation extends Station { /* ... */ }
+public class ChargingStation extends Station { /* ... */ }
+public class ShelfStation extends Station { /* ... */ }
+
+// 3. Discrete Event Hierarchy (com.warehouse.des & com.warehouse.des.events)
+public interface SimEvent extends Comparable<SimEvent> { /* ... */ }
+public abstract class AbstractSimEvent implements SimEvent { /* ... */ }
+public class OrderArrivalEvent extends AbstractSimEvent { /* ... */ }
+public class TaskStartEvent extends AbstractSimEvent { /* ... */ }
+public class MoveEvent extends AbstractSimEvent { /* ... */ }
+public class DockServiceEvent extends AbstractSimEvent { /* ... */ }
+public class TaskCompleteEvent extends AbstractSimEvent { /* ... */ }
+public class ChargingCompletedEvent extends AbstractSimEvent { /* ... */ }
+
+// 4. Domain & I/O Exception Hierarchies (com.warehouse.model & com.warehouse.io)
+public abstract class WarehouseException extends RuntimeException { /* ... */ }
+public class BatteryDepletedException extends WarehouseException { /* ... */ }
+public class GridCollisionException extends WarehouseException { /* ... */ }
+public class InvalidScenarioException extends Exception { /* ... */ }
 \end{lstlisting}
 
 \subsection{Abstraction}
 
-Abstract superclasses and narrow behavioral interfaces decouple high-level orchestration from concrete mechanics. \texttt{AbstractAgent} defines spatial identity and \texttt{abstract void tick(Grid, List<Robot>)}; \texttt{Station} defines capacity-controlled physical infrastructure with \texttt{abstract double getServiceDuration()} and \texttt{abstract TileType getTileType()} (Listing~\ref{lst:abstraction}); \texttt{AbstractSimEvent} factors out timestamp/priority/sequence ordering while leaving \texttt{execute(SimContext)} abstract; and \texttt{PathfindingStrategy}, \texttt{TaskAssignmentStrategy}, and \texttt{TaskCommand} abstract routing, auctioning, and fulfillment execution.
+Abstract superclasses and narrow behavioral interfaces decouple orchestration from concrete mechanics. \texttt{AbstractAgent} defines spatial identity and the generic \texttt{tick(Grid, List<? extends AbstractAgent>)} contract; \texttt{Robot} declares abstract kinematic and energy hooks (\texttt{getChargeRatePerTick}, \texttt{getBaseMoveDrain}, \texttt{getWeightDrainFactor}, \texttt{getStepDuration}, \texttt{getTypeLabel}); \texttt{Station} abstracts physical infrastructure via \texttt{abstract double getServiceDuration()} and \texttt{abstract TileType getTileType()} while offering default polymorphic inventory hooks; \texttt{AbstractGridPathfinder} abstracts grid routing behind \texttt{PathfindingStrategy}; and \texttt{SimEvent} defines chronological priority-queue execution (Listing~\ref{lst:abstraction}).
 
-\begin{lstlisting}[caption={Abstract \texttt{Station} contract composing immutable \texttt{Position} and \texttt{CapacityResource} (Abstraction \& Composition).},label={lst:abstraction}]
+\begin{lstlisting}[caption={Core domain and DES abstractions in \texttt{AbstractAgent}, \texttt{Station}, and \texttt{SimEvent}.},label={lst:abstraction}]
+// com.warehouse.model.AbstractAgent
+public abstract class AbstractAgent {
+    private final String id;
+    private int x;
+    private int y;
+    // ...
+    public abstract void tick(Grid grid, List<? extends AbstractAgent> agents);
+}
+
+// com.warehouse.model.Station
+public abstract class Station {
+    private final String stationId;
+    private final Position position;
+    private final CapacityResource resource;
+    // ...
+    public boolean acceptStow(String itemDesc, Package pkg) { return false; }
+    public Package dispensePick() { return null; }
+    public boolean hasStoredItem() { return false; }
+    public abstract double getServiceDuration();
+    public abstract TileType getTileType();
+}
+
+// com.warehouse.des.SimEvent
+public interface SimEvent extends Comparable<SimEvent> {
+    double timestamp();
+    int priority();
+    long seqId();
+    void execute(SimContext context);
+}
+\end{lstlisting}
+
+\subsection{Encapsulation}
+
+Domain invariants are protected inside cohesive value objects, behavioral enums, and thread-safe state mutators. The immutable Java~17 \texttt{Position} record decouples domain logic from mutable \texttt{java.awt.Point} instances; \texttt{Package} binds immutable \texttt{id}, \texttt{weight}, \texttt{priority}, and \texttt{tCreated} fields behind read-only getters; \texttt{RobotState} encapsulates lifecycle classification metadata (\texttt{displayName}, \texttt{canMove}, \texttt{isActiveMission}, \texttt{isCarryingLoad}) inside the enum itself; and \texttt{Robot} guards every state transition with \texttt{synchronized} locks, defensive \texttt{new Point(...)} copies on paths and targets, and \texttt{RobotState.CRASHED} immobility checks (Listing~\ref{lst:encapsulation}).
+
+\begin{lstlisting}[caption={Immutable \texttt{Position} record, behavioral \texttt{RobotState} enum, and \texttt{Robot} defensive invariants.},label={lst:encapsulation}]
+// com.warehouse.model.Position
+public record Position(int x, int y) {
+    public static Position from(Point p) {
+        if (p == null) return null;
+        return new Position(p.x, p.y);
+    }
+    public Point toPoint() { return new Point(x, y); }
+    public Position offset(int dx, int dy) { return new Position(x + dx, y + dy); }
+    public int manhattanDistanceTo(Position other) {
+        return Math.abs(this.x - other.x) + Math.abs(this.y - other.y);
+    }
+}
+
+// com.warehouse.model.RobotState
+public enum RobotState {
+    IDLE("Idle", true, false, false),
+    RECEIVING("Receiving", true, true, false),
+    STOWING("Stowing", true, true, true),
+    PICKING("Picking", true, true, false),
+    SHIPPING("Shipping", true, true, true),
+    CARRYING("Carrying", true, true, true),
+    CHARGING("Charging", false, false, false),
+    CRASHED("Crashed", false, false, false),
+    STUCK("Stuck", true, true, false);
+
+    private final String displayName;
+    private final boolean movable;
+    private final boolean activeMission;
+    private final boolean carryingLoad;
+
+    RobotState(String displayName, boolean movable, boolean activeMission, boolean carryingLoad) {
+        this.displayName = displayName;
+        this.movable = movable;
+        this.activeMission = activeMission;
+        this.carryingLoad = carryingLoad;
+    }
+
+    public String getDisplayName() { return displayName; }
+    public boolean canMove() { return movable; }
+    public boolean isActiveMission() { return activeMission; }
+    public boolean isCarryingLoad() { return carryingLoad; }
+}
+
+// com.warehouse.model.Package (Immutable payload entity)
+public class Package {
+    private final UUID id;
+    private final double weight; // 1-50kg
+    private final Priority priority;
+    private final long tCreated; // Timestamp
+    public enum Priority { HIGH, NORMAL, LOW }
+    public double getWeight() { return weight; }
+    public Priority getPriority() { return priority; }
+    public UUID getId() { return id; }
+}
+
+// com.warehouse.model.Robot (Synchronized guards & defensive Point copies)
+public synchronized void move() {
+    if (!state.canMove()) return;
+
+    if (!path.isEmpty()) {
+        Point p = path.poll();
+        setCoordinates(p.x, p.y);
+        this.waitTime = 0;
+    }
+}
+
+public synchronized void setPath(List<Point> p) {
+    this.path.clear();
+    if (p != null) {
+        for (Point pt : p) {
+            if (pt != null) this.path.add(new Point(pt));
+        }
+    }
+    this.waitTime = 0;
+}
+
+public synchronized List<Point> getPath() {
+    List<Point> copy = new ArrayList<>(path.size());
+    for (Point p : path) {
+        copy.add(new Point(p));
+    }
+    return copy;
+}
+
+public synchronized void setState(RobotState state) {
+    if (state == null) return;
+    if (this.state == RobotState.CRASHED && state != RobotState.CRASHED) return;
+    this.state = state;
+}
+\end{lstlisting}
+
+\subsection{Information Hiding}
+
+Internal representation details are concealed behind validated accessors and read-only defensive snapshots. \texttt{AbstractAgent} isolates \texttt{private final String id} and \texttt{private int x, y}, blocking negative coordinates in \texttt{setX}, \texttt{setY}, \texttt{setCoordinates}, and \texttt{moveTo} while returning fresh \texttt{Position} snapshots via \texttt{getPosition()}. At the coordinator level, \texttt{WarehouseController} hides its internal \texttt{ArrayList}s, \texttt{HashMap}s, \texttt{HashSet}s, and \texttt{PriorityQueue}s behind \texttt{synchronized} snapshot views wrapped in \texttt{Collections.unmodifiableList}, \texttt{unmodifiableMap}, and \texttt{unmodifiableSet} (using \texttt{copyPoints} to prevent coordinate aliasing). Moreover, the entire production and test codebase contains zero Java reflection hacks (\texttt{setAccessible} / \texttt{getDeclaredField}); custom layouts and test fleets configure \texttt{WarehouseController} explicitly through \texttt{initializeCustomLayout(int)} and \texttt{replaceRobots(List<Robot>)} (Listing~\ref{lst:info_hiding}).
+
+\begin{lstlisting}[caption={Private representation in \texttt{AbstractAgent} and snapshot unmodifiable views plus reflection-free setup APIs in \texttt{WarehouseController}.},label={lst:info_hiding}]
+// com.warehouse.model.AbstractAgent
+public abstract class AbstractAgent {
+    private final String id;
+    private int x;
+    private int y;
+
+    protected AbstractAgent(String id, int x, int y) {
+        this.id = Objects.requireNonNull(id, "Agent id must not be null");
+        this.x = Math.max(0, x);
+        this.y = Math.max(0, y);
+    }
+
+    public String getId() { return id; }
+    public synchronized int getX() { return x; }
+    public synchronized int getY() { return y; }
+    public synchronized Position getPosition() { return new Position(x, y); }
+    protected synchronized void setCoordinates(int x, int y) {
+        if (x >= 0 && y >= 0) { this.x = x; this.y = y; }
+    }
+}
+
+// com.warehouse.simulation.WarehouseController
+public synchronized void initializeCustomLayout(int robotCount) {
+    scanForLocations();
+    highwayManager.analyzeMap(grid);
+    spawnSmartFleet(robotCount);
+    loadOrders();
+}
+
+public synchronized void replaceRobots(List<Robot> customRobots) {
+    this.robots.clear();
+    this.scheduledRobots.clear();
+    if (customRobots != null) {
+        this.robots.addAll(customRobots);
+    }
+}
+
+public synchronized List<Point> getInboundDocks() { return Collections.unmodifiableList(copyPoints(inboundDocks)); }
+public synchronized Map<Point, Package> getShelfInventory() { return Collections.unmodifiableMap(new HashMap<>(shelfInventory)); }
+public synchronized Set<Point> getReservedResources() { return Collections.unmodifiableSet(new HashSet<>(copyPoints(reservedResources))); }
+public synchronized Collection<Order> getInboundQueue() { return Collections.unmodifiableList(new ArrayList<>(inboundQueue)); }
+public synchronized Map<String, Order> getRobotAssignments() { return Collections.unmodifiableMap(new HashMap<>(robotAssignments)); }
+
+private static List<Point> copyPoints(Collection<Point> src) {
+    List<Point> copy = new ArrayList<>(src.size());
+    for (Point p : src) {
+        copy.add(new Point(p));
+    }
+    return copy;
+}
+\end{lstlisting}
+
+\subsection{Inheritance}
+
+Shared state and lifecycle behavior reside in abstract base classes so concrete subtypes remain concise and focused on specialization:
+\begin{itemize}
+    \item \texttt{StandardRobot}, \texttt{FastRobot}, and \texttt{HeavyCarrierRobot} extend \texttt{Robot}, inheriting synchronized path execution, battery depletion, \texttt{tryYieldTo}, and \texttt{interactWithStation} while specializing speed, drain, charge rate, affinity, and rim color.
+    \item \texttt{DockStation}, \texttt{ChargingStation}, and \texttt{ShelfStation} extend \texttt{Station}, inheriting station identity, immutable \texttt{Position}, and \texttt{CapacityResource} admission control while specializing dwell times, tile types, and shelf inventory operations (Listing~\ref{lst:inheritance}).
+    \item \texttt{HighwayStrategy}, \texttt{AStarStrategy}, and \texttt{GreedyPathStrategy} extend \texttt{AbstractGridPathfinder}, inheriting heuristic and obstacle primitives while overriding \texttt{computeAwarePath}.
+\end{itemize}
+
+\begin{lstlisting}[caption={Concrete \texttt{StandardRobot} and \texttt{Station} subclasses extending abstract base classes.},label={lst:inheritance}]
+// com.warehouse.model.StandardRobot
+public class StandardRobot extends Robot {
+    public StandardRobot(String id, int x, int y) { super(id, x, y); }
+    @Override public double getChargeRatePerTick() { return 2.5; }
+    @Override protected double getBaseMoveDrain()  { return 0.02; }
+    @Override protected double getWeightDrainFactor(){ return 0.005; }
+    @Override public double getStepDuration()      { return hasLoad() ? 1.05 : 1.0; }
+    @Override public String getTypeLabel()         { return "STANDARD"; }
+}
+
+// com.warehouse.model.DockStation & ChargingStation
+public class DockStation extends Station {
+    public enum Direction { INBOUND, OUTBOUND }
+    private final Direction direction;
+    public DockStation(String stationId, Position position, Direction direction, int capacity) {
+        super(stationId, position, capacity);
+        this.direction = direction;
+    }
+    public Direction getDirection() { return direction; }
+    @Override public double getServiceDuration() { return direction == Direction.INBOUND ? 0.5 : 0.4; }
+    @Override public TileType getTileType() {
+        return direction == Direction.INBOUND ? TileType.INBOUND_DOCK : TileType.OUTBOUND_DOCK;
+    }
+}
+
+public class ChargingStation extends Station {
+    public ChargingStation(String stationId, Position position) { super(stationId, position, 1); }
+    @Override public double getServiceDuration() { return 1.0; }
+    @Override public TileType getTileType() { return TileType.CHARGING_STATION; }
+}
+
+public class ShelfStation extends Station {
+    private Package storedPackage;
+    private String itemDescription;
+
+    public ShelfStation(String stationId, Position position) { super(stationId, position, 1); }
+
+    @Override public synchronized boolean hasStoredItem() { return storedPackage != null; }
+    @Override public synchronized boolean acceptStow(String itemDesc, Package pkg) {
+        if (pkg == null) return false;
+        stow(itemDesc, pkg);
+        return true;
+    }
+    @Override public synchronized Package dispensePick() { return pick(); }
+    public synchronized void stow(String itemDesc, Package pkg) {
+        this.itemDescription = itemDesc;
+        this.storedPackage = pkg;
+    }
+    public synchronized Package pick() {
+        Package picked = this.storedPackage;
+        this.storedPackage = null;
+        this.itemDescription = null;
+        return picked;
+    }
+    @Override public double getServiceDuration() { return 0.3; }
+    @Override public TileType getTileType() { return TileType.SHELF; }
+}
+\end{lstlisting}
+
+\subsection{Subtyping and Liskov Substitutability}
+
+Every subtype preserves the preconditions, postconditions, and invariants of its supertype, satisfying the Liskov Substitution Principle (LSP) across all client subsystems:
+\begin{itemize}
+    \item \textbf{Robot Substitutability:} \texttt{SimulationEngine}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{TaskAssignmentStrategy}, and \texttt{WarehousePanel} interact strictly with \texttt{Robot} references, substituting \texttt{StandardRobot}, \texttt{FastRobot}, and \texttt{HeavyCarrierRobot} interchangeably.
+    \item \textbf{Station Substitutability:} \texttt{WarehouseController.stations} stores \texttt{Map<Position, Station>}, invoking \texttt{getServiceDuration()}, \texttt{acceptStow}, \texttt{dispensePick}, \texttt{requestAccess}, and \texttt{releaseAccess} on any \texttt{DockStation}, \texttt{ChargingStation}, or \texttt{ShelfStation} without breaking non-shelf defaults (\texttt{acceptStow} safely returns \texttt{false}; \texttt{dispensePick} returns \texttt{null}).
+    \item \textbf{Strategy \& Wildcard Variance:} Any \texttt{PathfindingStrategy} (\texttt{AbstractGridPathfinder} subclass) or \texttt{TaskAssignmentStrategy} can be hot-swapped at runtime in \texttt{WarehouseController}. In \texttt{AbstractAgent.tick(Grid, List<? extends AbstractAgent>)}, the upper-bounded wildcard enables \texttt{WarehouseController.executeChargingTicks} to pass \texttt{List<Robot>} directly without copying or raw-type casts (Listing~\ref{lst:lsp}).
+\end{itemize}
+Table~\ref{tab:subtypes} summarizes the verified runtime parameters across all six concrete \texttt{Robot} and \texttt{Station} subtypes.
+
+\begin{table}[t]
+\caption{Behavioral contracts of concrete \texttt{Robot} and \texttt{Station} subtypes verified from production source.}
+\label{tab:subtypes}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Supertype} & \textbf{Concrete Subtype} & \textbf{Step / Service ($\Delta t$)} & \textbf{Base Drain} & \textbf{Weight Factor} & \textbf{Affinity / Max Steps} & \textbf{Charge / Cap} \\
+\midrule
+\texttt{Robot} & \texttt{StandardRobot} & 1.00 / 1.05 sim-t & 0.020\%/t & 0.0050\%/kg & 1.00 / 1 step & +2.5\%/t \\
+\texttt{Robot} & \texttt{FastRobot} & 0.50 / 0.85 sim-t & 0.014\%/t & 0.0035\%/kg & 0.70 (\texttt{HIGH}/$\le 12$\,kg) / 2--1 & +4.0\%/t \\
+\texttt{Robot} & \texttt{HeavyCarrierRobot} & 1.00 / 1.15 ($>25$\,kg) & 0.024\%/t & 0.0018\%/kg & 0.65 ($\ge 20$\,kg) / 1 step & +2.2\%/t \\
+\midrule
+\texttt{Station} & \texttt{DockStation} (In/Out) & 0.50 / 0.40 sim-t & --- & --- & \texttt{acceptStow=false} & $K_{\text{dock}}$ (def. 2) \\
+\texttt{Station} & \texttt{ChargingStation} & 1.00 sim-t & --- & --- & \texttt{acceptStow=false} & 1 robot/bay \\
+\texttt{Station} & \texttt{ShelfStation} & 0.30 sim-t & --- & --- & \texttt{acceptStow=true} & 1 package \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\begin{lstlisting}[caption={Covariant wildcard subtyping in \texttt{executeChargingTicks} and Liskov strategy substitution in \texttt{WarehouseController}.},label={lst:lsp}]
+// com.warehouse.simulation.WarehouseController
+private void executeChargingTicks(SimContext ctx) {
+    for (Robot r : robots) {
+        if (r.isCharging()) {
+            r.tick(grid, robots); // List<Robot> passes cleanly as List<? extends AbstractAgent>
+            if (!r.isCharging() && r.getBatteryLevel() >= 99.9) {
+                simulationEngine.schedule(new ChargingCompletedEvent(
+                        ctx.getCurrentTime(), 1, simulationEngine.nextSequenceId(), r,
+                        chargedRobot -> trafficManager.onDesChargingCompleted(chargedRobot)
+                ));
+            }
+        }
+    }
+    trafficManager.manageChargingRobots();
+}
+
+public PathfindingStrategy getActivePathfinder() {
+    return switch (config.getPathfindingMode()) {
+        case PURE_ASTAR -> aStarStrategy;
+        case GREEDY_BEST_FIRST -> greedyStrategy;
+        case HIGHWAY_ASTAR -> highwayManager;
+    };
+}
+\end{lstlisting}
+
+\subsection{Runtime Polymorphism and Dynamic Dispatch}
+
+The entire simulation kernel and UI rendering pipeline contain zero \texttt{instanceof} checks or subtype downcasting. Every specialization decision resolves via JVM dynamic method dispatch:
+\begin{enumerate}
+    \item \textbf{Polymorphic Auction Affinity:} \texttt{BatteryAwareAssigner.calculateBid} invokes \texttt{r.getTaskAffinity(order.getPackage())} directly on \texttt{Robot} (Listing~\ref{lst:polymorphism_bid}), allowing \texttt{HeavyCarrierRobot} (\texttt{0.65} for $\ge 20$\,kg) and \texttt{FastRobot} (\texttt{0.70} for \texttt{HIGH} priority or $\le 12$\,kg) to self-select specialist freight (Listing~\ref{lst:polymorphism_robots}). Likewise, \texttt{WarehousePanel.drawRobots} renders specialist accent rims via \texttt{new Color(r.getAccentColorRgb(), true)}.
+    \item \textbf{Polymorphic Station Stow/Pick:} \texttt{WarehouseController.storeItemOnShelf} and \texttt{pickItemFromShelf} invoke \texttt{st.acceptStow(itemDesc, pkg)} and \texttt{st.dispensePick()} directly on the abstract \texttt{Station} reference, eliminating subtype branching (Listing~\ref{lst:polymorphism_station_p2p}).
+    \item \textbf{Direct Peer-to-Peer Negotiation \& Station Interaction:} \texttt{Robot.tryYieldTo} lets an obstructing robot negotiate a sidestep directly with an approaching peer, while \texttt{Robot.interactWithStation} delegates station resource access and service dwell directly to \texttt{Station} (Listing~\ref{lst:polymorphism_station_p2p}).
+\end{enumerate}
+
+\begin{lstlisting}[caption={Polymorphic task auctioning in \texttt{BatteryAwareAssigner} with zero \texttt{instanceof} branching.},label={lst:polymorphism_bid}]
+// com.warehouse.simulation.BatteryAwareAssigner
+@Override
+public double calculateBid(Robot r, Point target, Order order, SimulationConfig config) {
+    double lockout = config != null ? config.getCriticalBatteryLockout() : 18.0;
+    if (r.getBatteryLevel() < lockout) return Double.MAX_VALUE;
+
+    double dist = Math.abs(r.getX() - target.x) + Math.abs(r.getY() - target.y);
+    double bid = dist * 1.5;
+
+    double lowThresh = config != null ? config.getLowBatteryThreshold() : 35.0;
+    if (r.getBatteryLevel() < Math.max(lockout + 5.0, lowThresh - 5.0)) {
+        bid += 2000.0;
+    } else if (r.getBatteryLevel() < lowThresh + 15.0) {
+        bid += 150.0;
+    }
+
+    // True runtime polymorphism: no instanceof or downcasting
+    if (order != null && order.getPackage() != null) {
+        bid *= r.getTaskAffinity(order.getPackage());
+    }
+    return bid;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Polymorphic specialist overrides in \texttt{FastRobot} and \texttt{HeavyCarrierRobot}.},label={lst:polymorphism_robots}]
+// com.warehouse.model.FastRobot
+@Override public double getChargeRatePerTick() { return 4.0; } // Charges 1.6x faster
+@Override protected double getBaseMoveDrain()  { return 0.014; } // 30% lower base energy consumption
+@Override protected double getWeightDrainFactor(){ return 0.0035; }
+@Override public double getStepDuration()      { return hasLoad() ? 0.85 : 0.50; }
+@Override public double getTaskAffinity(Package pkg) {
+    if (pkg != null && (pkg.getPriority() == Package.Priority.HIGH || pkg.getWeight() <= 12.0)) {
+        return 0.70;
+    }
+    return 1.0;
+}
+@Override public int getAccentColorRgb()       { return 0xD700FFD2; } // Cyan specialist rim
+
+// com.warehouse.model.HeavyCarrierRobot
+@Override protected double getWeightDrainFactor(){ return 0.0018; }
+@Override public double getStepDuration() {
+    return (hasLoad() && getLoad().getWeight() > 25.0) ? 1.15 : 1.0;
+}
+@Override public double getTaskAffinity(Package pkg) {
+    if (pkg != null && pkg.getWeight() >= 20.0) {
+        return 0.65;
+    }
+    return 1.0;
+}
+@Override public int getAccentColorRgb()       { return 0xE1FFC300; } // Gold specialist rim
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Polymorphic \texttt{Station} stow/pick delegation and direct peer-to-peer \texttt{Robot.tryYieldTo} / \texttt{interactWithStation}.},label={lst:polymorphism_station_p2p}]
+// com.warehouse.simulation.WarehouseController
+public synchronized void storeItemOnShelf(Point shelf, String itemDesc, Package pkg) {
+    if (shelf == null || pkg == null) return;
+    shelfInventory.put(new Point(shelf), pkg);
+    if (itemDesc != null) itemLocations.put(itemDesc, new Point(shelf));
+    Station st = stations.get(Position.from(shelf));
+    if (st != null) {
+        st.acceptStow(itemDesc, pkg);
+    }
+}
+
+public synchronized Package pickItemFromShelf(Point shelf, String itemDesc) {
+    if (shelf == null) return null;
+    Package pkg = shelfInventory.remove(shelf);
+    if (itemDesc != null) itemLocations.remove(itemDesc);
+    Station st = stations.get(Position.from(shelf));
+    if (st != null) {
+        Package stationPkg = st.dispensePick();
+        if (pkg == null) pkg = stationPkg;
+    }
+    return pkg;
+}
+
+// com.warehouse.model.Robot
+public synchronized boolean tryYieldTo(Robot approaching, Grid grid, Predicate<Point> isOccupied) {
+    if (approaching == null || approaching == this || !state.canMove() || grid == null) {
+        return false;
+    }
+    int forbiddenX = approaching.getX();
+    int forbiddenY = approaching.getY();
+    int[] dx = {0, 0, 1, -1};
+    int[] dy = {1, -1, 0, 0};
+    for (int i = 0; i < 4; i++) {
+        int nx = getX() + dx[i];
+        int ny = getY() + dy[i];
+        if (!grid.isValid(nx, ny)) continue;
+        if (nx == forbiddenX && ny == forbiddenY) continue;
+        if (grid.getTile(nx, ny) != TileType.EMPTY) continue;
+        Point candidate = new Point(nx, ny);
+        if (!isOccupied.test(candidate)) {
+            setCoordinates(nx, ny);
+            this.path.clear();
+            this.waitTime = 0;
+            return true;
+        }
+    }
+    return false;
+}
+
+public double interactWithStation(Station station, SimContext ctx, Consumer<SimContext> onGranted) {
+    if (station == null) return 0.2;
+    if (onGranted != null) {
+        station.requestAccess(getId(), ctx, onGranted);
+    }
+    return Math.min(0.4, station.getServiceDuration());
+}
+\end{lstlisting}
+
+\subsection{Composition}
+
+Rather than flattening orthogonal responsibilities into deep inheritance chains, core domain classes assemble focused collaborators via composition:
+\begin{itemize}
+    \item \texttt{Station} composes an immutable \texttt{Position} and a \texttt{CapacityResource} rather than subclassing a queue primitive. This composed \texttt{CapacityResource} is wired directly into live simulation control: \texttt{DockDispatcher.registerStation(DockStation)} registers \texttt{station.getResource()} without duplicating queue objects, while \texttt{TrafficManager} acquires and releases \texttt{ChargingStation} bays via \texttt{requestAccess} and \texttt{releaseAccess} (Listing~\ref{lst:composition}).
+    \item \texttt{Robot} composes a nullable \texttt{Package} payload, a \texttt{RobotState} enum, and a \texttt{Queue<Point>} navigation buffer; \texttt{Order} composes \texttt{Package} and implements \texttt{Comparable<Order>}.
+    \item \texttt{WarehouseController} composes \texttt{Grid}, \texttt{SimulationEngine}, \texttt{DockDispatcher}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, \texttt{MetricsCollector}, \texttt{SimulationConfig}, \texttt{PropertyChangeSupport}, and all six concrete strategy objects.
+\end{itemize}
+
+\begin{lstlisting}[caption={Composition of \texttt{Position} and \texttt{CapacityResource} inside \texttt{Station}, wired live into \texttt{DockDispatcher} and \texttt{TrafficManager}.},label={lst:composition}]
 // com.warehouse.model.Station
 public abstract class Station {
     private final String stationId;
@@ -43,166 +565,126 @@ public abstract class Station {
     private final CapacityResource resource;
 
     protected Station(String stationId, Position position, int capacity) {
-        this.stationId = stationId;
-        this.position = position;
-        this.resource = new CapacityResource(stationId, capacity);
+        this.stationId = Objects.requireNonNull(stationId, "stationId must not be null");
+        this.position = Objects.requireNonNull(position, "position must not be null");
+        this.resource = new CapacityResource(stationId, Math.max(1, capacity));
     }
+
     public void requestAccess(String robotId, SimContext ctx, Consumer<SimContext> onGranted) {
         resource.acquire(robotId, ctx, onGranted);
     }
     public void releaseAccess(SimContext ctx) { resource.release(ctx); }
-    public abstract double getServiceDuration();
-    public abstract TileType getTileType();
+}
+
+// com.warehouse.des.DockDispatcher
+public synchronized void registerStation(DockStation station) {
+    if (station == null) return;
+    Point location = station.getPosition().toPoint();
+    dockResources.put(location, station.getResource());
+    pendingAssignments.putIfAbsent(location, 0);
+}
+
+// com.warehouse.simulation.TrafficManager (Live ChargingStation Capacity Wiring)
+Station chargerStation = controller.getStationAt(Position.from(target));
+if (chargerStation != null && chargerStation.hasAvailableCapacity()) {
+    chargerStation.requestAccess(r.getId(), controller.getSimulationEngine(), c -> {});
+}
+// ... upon reaching 100% charge in onDesChargingCompleted(Robot r):
+Station chargerStation = controller.getStationAt(Position.from(chargerLocation));
+if (chargerStation != null) {
+    chargerStation.releaseAccess(controller.getSimulationEngine());
 }
 \end{lstlisting}
 
-\subsection{Inheritance and Liskov Subtyping}
+\subsection{Reuse}
 
-The domain model defines three clean, Liskov-substitutable inheritance hierarchies:
-\begin{itemize}
-    \item \textbf{Agent Hierarchy:} \texttt{AbstractAgent} $\rightarrow$ \texttt{Robot} $\rightarrow$ \{\texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}\}.
-    \item \textbf{Station Hierarchy:} \texttt{Station} $\rightarrow$ \{\texttt{DockStation}, \texttt{ChargingStation}, \texttt{ShelfStation}\}.
-    \item \textbf{DES Event Hierarchy:} \texttt{SimEvent} $\leftarrow$ \texttt{AbstractSimEvent} $\rightarrow$ \{\texttt{OrderArrivalEvent}, \texttt{TaskStartEvent}, \texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent}\}.
-\end{itemize}
-Table~\ref{tab:subtypes} summarizes the behavioral contracts specialized by each \texttt{Robot} and \texttt{Station} subtype, and Listing~\ref{lst:inheritance} shows concrete \texttt{Station} specialization.
-
-\begin{table}[t]
-\caption{Behavioral contracts of concrete \texttt{Robot} and \texttt{Station} subtypes demonstrating Liskov substitutability.}
-\label{tab:subtypes}
-\begin{center}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{llcccc}
-\toprule
-\textbf{Supertype} & \textbf{Concrete Subtype} & \textbf{Step / Service ($\Delta t$)} & \textbf{Base Drain} & \textbf{Weight Factor} & \textbf{Charge / Cap} \\
-\midrule
-\texttt{Robot} & \texttt{StandardRobot} & 1.00 / 1.05 sim-t & 0.020\%/t & 0.0050\%/kg & +2.5\%/t \\
-\texttt{Robot} & \texttt{FastRobot} & 0.50 / 0.85 sim-t & 0.014\%/t & 0.0035\%/kg & +4.0\%/t \\
-\texttt{Robot} & \texttt{HeavyCarrierRobot} & 1.00 / 1.15 sim-t & 0.024\%/t & 0.0018\%/kg & +2.2\%/t \\
-\midrule
-\texttt{Station} & \texttt{DockStation} (In/Out) & 0.50 / 0.40 sim-t & --- & --- & $K_{\text{dock}}$ (def. 2) \\
-\texttt{Station} & \texttt{ChargingStation} & 1.00 sim-t & --- & --- & 1 robot/bay \\
-\texttt{Station} & \texttt{ShelfStation} & 0.30 sim-t & --- & --- & 1 package \\
-\bottomrule
-\end{tabular}
-\end{center}
-\end{table}
-
-\begin{lstlisting}[caption={Concrete \texttt{Station} subclasses specializing service duration, direction, and encapsulated shelf inventory.},label={lst:inheritance}]
-// com.warehouse.model.DockStation & ShelfStation
-public class DockStation extends Station {
-    public enum Direction { INBOUND, OUTBOUND }
-    private final Direction direction;
-    public DockStation(String id, Position pos, Direction dir, int capacity) {
-        super(id, pos, capacity);
-        this.direction = dir;
-    }
-    @Override public double getServiceDuration() { return direction == Direction.INBOUND ? 0.5 : 0.4; }
-    @Override public TileType getTileType() {
-        return direction == Direction.INBOUND ? TileType.INBOUND_DOCK : TileType.OUTBOUND_DOCK;
-    }
-}
-
-public class ShelfStation extends Station {
-    private Package storedPackage;
-    public ShelfStation(String id, Position pos) { super(id, pos, 1); }
-    public synchronized void stow(String desc, Package pkg) { this.storedPackage = pkg; }
-    public synchronized Package pick() { Package p = storedPackage; storedPackage = null; return p; }
-    @Override public double getServiceDuration() { return 0.3; }
-    @Override public TileType getTileType() { return TileType.SHELF; }
-}
-\end{lstlisting}
-
-\subsection{Runtime Polymorphism and Dynamic Dispatch}
-
-Dynamic dispatch drives heterogeneous fleet kinematics, energy physics, and specialist auction bidding without conditional type switches inside the simulation kernel. When \texttt{WarehouseController} schedules a robot's next \texttt{MoveEvent} using \texttt{r.getStepDuration()}, or when \texttt{Robot.tick} computes energy via \texttt{getBaseMoveDrain()} and \texttt{getWeightDrainFactor()}, the JVM resolves the exact subclass implementation dynamically (Listing~\ref{lst:polymorphism}). Likewise, \texttt{BatteryAwareAssigner} uses polymorphic robot affinity to route heavy ($>20$\,kg) orders to \texttt{HeavyCarrierRobot} and urgent light orders to \texttt{FastRobot} (Listing~\ref{lst:auction}).
-
-\begin{lstlisting}[caption={Polymorphic drivetrain physics and asynchronous DES step durations in \texttt{FastRobot} and \texttt{HeavyCarrierRobot}.},label={lst:polymorphism}]
-// com.warehouse.model.FastRobot
-@Override public double getChargeRatePerTick() { return 4.0; }   // 1.6x faster recharge
-@Override protected double getBaseMoveDrain()  { return 0.014; } // 30% lower base drain
-@Override protected double getWeightDrainFactor(){ return 0.0035; }
-@Override public double getStepDuration()      { return hasLoad() ? 0.85 : 0.50; }
-
-// com.warehouse.model.HeavyCarrierRobot
-@Override protected double getWeightDrainFactor() { return 0.0018; } // 64% lower kg penalty
-@Override public double getStepDuration() {
-    return (hasLoad() && getLoad().getWeight() > 25.0) ? 1.15 : 1.0;
-}
-\end{lstlisting}
-
-\begin{lstlisting}[caption={Polymorphic task auctioning in \texttt{BatteryAwareAssigner} matching payload physics to robot specialization.},label={lst:auction}]
-// com.warehouse.simulation.BatteryAwareAssigner
-public double calculateBid(Robot r, Point target, Order order, SimulationConfig config) {
-    if (r.getBatteryLevel() < config.getCriticalBatteryLockout()) return Double.MAX_VALUE;
-    double bid = (Math.abs(r.getX() - target.x) + Math.abs(r.getY() - target.y)) * 1.5;
-    if (r.getBatteryLevel() < Math.max(config.getCriticalBatteryLockout() + 5.0, config.getLowBatteryThreshold() - 5.0))
-        bid += 2000.0;
-    else if (r.getBatteryLevel() < config.getLowBatteryThreshold() + 15.0)
-        bid += 150.0;
-    if (order != null && order.getPackage() != null) {
-        Package pkg = order.getPackage();
-        if (r instanceof HeavyCarrierRobot && pkg.getWeight() >= 20.0) bid *= 0.65;
-        else if (r instanceof FastRobot && (pkg.getPriority() == Package.Priority.HIGH || pkg.getWeight() <= 12.0)) bid *= 0.70;
-    }
-    return bid;
-}
-\end{lstlisting}
-
-\subsection{Composition and Reuse}
-
-The architecture prioritizes composition over inheritance for orthogonal concerns. \texttt{Station} composes an immutable \texttt{Position} and a \texttt{CapacityResource} rather than inheriting from a queue class; \texttt{Robot} composes a \texttt{Package} load, a \texttt{RobotState} enum, and a \texttt{Queue<Point>} navigation buffer; \texttt{Order} composes a \texttt{Package} and implements \texttt{Comparable<Order>}; and \texttt{WarehouseController} composes \texttt{Grid}, \texttt{SimulationEngine}, \texttt{DockDispatcher}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, \texttt{MetricsCollector}, and all six pluggable strategy objects. This allows the exact same \texttt{WarehouseController} and \texttt{SimulationEngine} to be reused identically across the Swing GUI, the headless JUnit benchmark suites, and the multi-threaded \texttt{GeneticOptimizer}.
-
-\subsection{Six Gang of Four Design Patterns in Production}
-
-Six classical Gang of Four patterns \citep{gamma1994design} execute actively in live simulation flows (Table~\ref{tab:patterns}). Listing~\ref{lst:patterns} shows live production instantiation of \texttt{AgentFactory} (Factory) and \texttt{PickTaskCommand} / \texttt{StowTaskCommand} (Command) inside \texttt{Dispatcher} and \texttt{TrafficManager}.
-
-\begin{table}[t]
-\caption{Gang of Four design patterns integrated into live simulator execution.}
-\label{tab:patterns}
-\begin{center}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lp{4.1cm}p{6.0cm}}
-\toprule
-\textbf{Pattern} & \textbf{Core Types} & \textbf{Live Runtime Responsibility} \\
-\midrule
-Strategy & \texttt{PathfindingStrategy}, \texttt{TaskAssignmentStrategy} & Hot-swap A$^*$/Highway/Greedy routing \& auction policies \\
-State & \texttt{RobotState} (\texttt{IDLE}, \texttt{RECEIVING}, \dots, \texttt{CRASHED}) & Governs robot lifecycle transitions and UI color coding \\
-Command & \texttt{TaskCommand}, \texttt{PickTaskCommand}, \texttt{StowTaskCommand} & Encapsulates live outbound pick \& inbound stow missions \\
-Observer & \texttt{PropertyChangeSupport}, \texttt{MainWindow} & Pushes throttled model updates from DES thread to Swing EDT \\
-Factory & \texttt{AgentFactory.createRobot(...)} & Instantiates \texttt{Standard}, \texttt{Fast}, or \texttt{HeavyCarrier} robots \\
-Template Method & \texttt{Robot.tick(...)} calling polymorphic hooks & Reuses battery/charge loop across specialized robot subclasses \\
-\bottomrule
-\end{tabular}}
-\end{center}
-\end{table}
-
-\begin{lstlisting}[caption={Live Factory instantiation (\texttt{AgentFactory}) and live Command execution (\texttt{PickTaskCommand}) in production dispatch.},label={lst:patterns}]
-// com.warehouse.model.AgentFactory (Factory Pattern)
-public static Robot createRobot(String type, String id, int x, int y) {
-    if ("FAST".equalsIgnoreCase(type))  return new FastRobot(id, x, y);
-    if ("HEAVY".equalsIgnoreCase(type)) return new HeavyCarrierRobot(id, x, y);
-    return new StandardRobot(id, x, y);
-}
-
-// com.warehouse.simulation.Dispatcher (Live Command Execution in Outbound Dispatch)
-TaskCommand pickCmd = new PickTaskCommand(controller, worker, order, finalShelf, order.getFinalDestination());
-pickCmd.execute(); // Calls controller.pickPackage(worker, order, finalShelf)
-\end{lstlisting}
-
-\subsection{Exception Handling at Architectural Boundaries}
-
-Three typed domain exceptions enforce invariants without polluting business logic with error codes:
+Code and subsystem reuse operates at two complementary levels:
 \begin{enumerate}
-    \item \texttt{GridCollisionException}: thrown by \texttt{Grid.validateMoveTarget(Position, Position, boolean)} whenever a robot attempts an out-of-bounds, occupied-tile, or non-destination shelf step; caught in \texttt{TrafficManager.executeAsynchronousRobotStep} to invoke cooperative sidestepping or coordinated 2-robot lane passes (Listing~\ref{lst:exceptions}).
-    \item \texttt{BatteryDepletedException}: thrown by \texttt{Robot.drainBattery} when battery hits 0.0\%; caught in \texttt{TrafficManager.drainStepBattery} to halt the agent cleanly in \texttt{RobotState.CRASHED}.
-    \item \texttt{InvalidScenarioException}: checked exception thrown by \texttt{ScenarioLoader.loadFromFile} and \texttt{peekDimensions} on missing files, malformed JSON roots, or out-of-range grid dimensions ($<10$ or $>200$).
+    \item \textbf{Algorithmic \& Behavioral Primitives:} \texttt{AbstractGridPathfinder} factors out cardinal neighbor offsets (\texttt{DX}, \texttt{DY}), the \texttt{computePath} bridge, \texttt{isBlockedByStructure}, \texttt{reconstructPath}, and \texttt{manhattan}, eliminating duplicated graph-search boilerplate across \texttt{HighwayStrategy}, \texttt{AStarStrategy}, and \texttt{GreedyPathStrategy}. Similarly, \texttt{TaskAssignmentStrategy} provides a reusable \texttt{default selectRobot(...)} auction selector inherited by \texttt{BatteryAwareAssigner} and \texttt{NearestRobotAssigner}, and \texttt{Robot.tick} reuses the recharge/drain loop across all three robot subclasses (Listing~\ref{lst:reuse}).
+    \item \textbf{Headless Cross-Context Subsystem Reuse:} Because \texttt{WarehouseController} and \texttt{SimulationEngine} carry zero Swing dependencies, the exact same simulation core executes unmodified across the desktop GUI (\texttt{MainWindow}), all 10 JUnit~5 verification and benchmark suites, and the multi-threaded \texttt{GeneticOptimizer} (\texttt{LayoutChromosome.buildController}).
 \end{enumerate}
 
-\begin{lstlisting}[caption={Boundary exception handling in \texttt{TrafficManager} using \texttt{Grid.validateMoveTarget} and \texttt{GridCollisionException}.},label={lst:exceptions}]
-// com.warehouse.simulation.TrafficManager.executeAsynchronousRobotStep
+\begin{lstlisting}[caption={Factoring shared pathfinding, auction selection, and robot lifecycle primitives for systematic reuse.},label={lst:reuse}]
+// com.warehouse.simulation.AbstractGridPathfinder
+public abstract class AbstractGridPathfinder implements PathfindingStrategy {
+    protected static final int[] DX = {0, 0, 1, -1};
+    protected static final int[] DY = {-1, 1, 0, 0};
+
+    @Override
+    public List<Point> computePath(Point start, Point end, Grid grid) {
+        return computeAwarePath(start, end, grid, Collections.emptySet(), (p, t) -> false, (p, t) -> 0, 0L);
+    }
+
+    protected boolean isBlockedByStructure(TileType fromTile, TileType toTile, Point next, Point end) {
+        if (toTile == TileType.SHELF && !next.equals(end)) return true;
+        if (fromTile == TileType.SHELF && toTile == TileType.SHELF) return true;
+        if (!next.equals(end) && (toTile == TileType.INBOUND_DOCK
+                || toTile == TileType.OUTBOUND_DOCK
+                || toTile == TileType.CHARGING_STATION)) {
+            return true;
+        }
+        return false;
+    }
+
+    protected List<Point> reconstructPath(Map<Point, Point> cameFrom, Point end) {
+        LinkedList<Point> path = new LinkedList<>();
+        Point cursor = end;
+        while (cameFrom.containsKey(cursor)) {
+            path.addFirst(cursor);
+            cursor = cameFrom.get(cursor);
+        }
+        return path;
+    }
+
+    protected int manhattan(Point a, Point b) {
+        return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    }
+}
+
+// com.warehouse.simulation.TaskAssignmentStrategy
+public interface TaskAssignmentStrategy {
+    double calculateBid(Robot robot, Point target, Order order, SimulationConfig config);
+
+    default Robot selectRobot(List<Robot> candidates, Point target, Order order, SimulationConfig config) {
+        if (candidates == null || candidates.isEmpty()) return null;
+        Robot best = null;
+        double bestBid = Double.MAX_VALUE;
+        for (Robot r : candidates) {
+            double bid = calculateBid(r, target, order, config);
+            if (bid < bestBid) {
+                bestBid = bid;
+                best = r;
+            }
+        }
+        return best;
+    }
+}
+\end{lstlisting}
+
+\subsection{Exception Handling}
+
+Domain and I/O failures are separated cleanly across unchecked runtime invariant violations and checked external-boundary exceptions (Listing~\ref{lst:exceptions}):
+\begin{itemize}
+    \item \texttt{WarehouseException extends RuntimeException}: abstract domain base class unifying simulation-invariant failures.
+    \item \texttt{BatteryDepletedException extends WarehouseException}: thrown by \texttt{Robot.drainBattery} / \texttt{setBatteryLevel} when battery reaches \texttt{0.0}; caught in \texttt{TrafficManager.drainStepBattery} to halt the agent cleanly in \texttt{RobotState.CRASHED}.
+    \item \texttt{GridCollisionException extends WarehouseException}: thrown by \texttt{Grid.validateMoveTarget(Position, Position, boolean)} on out-of-bounds, occupied-tile, or non-destination shelf steps; caught at the movement boundary in \texttt{TrafficManager.executeAsynchronousRobotStep} to trigger peer-to-peer yielding or rerouting.
+    \item \texttt{InvalidScenarioException extends Exception}: true checked exception declared on \texttt{ScenarioLoader.loadFromFile} and \texttt{peekDimensions} for missing files, invalid JSON roots, or out-of-range grid dimensions ($<10$ or $>200$), caught by \texttt{WarehouseController.startSimulation} to fall back gracefully to procedural layout generation.
+    \item \textbf{Propagated \texttt{IOException} Boundaries:} \texttt{ScenarioWriter.saveScenario} and \texttt{MetricsCollector.dumpToCSV} propagate \texttt{IOException} to callers rather than swallowing write failures; \texttt{CustomizationPanel.openSaveScenarioDialog} and \texttt{openExportCsvDialog} catch \texttt{IOException} on the Swing EDT to present \texttt{JOptionPane.ERROR\_MESSAGE} dialogs.
+\end{itemize}
+
+\begin{lstlisting}[caption={Unchecked \texttt{WarehouseException} boundaries in \texttt{TrafficManager}, checked \texttt{InvalidScenarioException} in \texttt{ScenarioLoader}, and Swing \texttt{IOException} handling.},label={lst:exceptions}]
+// com.warehouse.model.WarehouseException & com.warehouse.io.InvalidScenarioException
+public abstract class WarehouseException extends RuntimeException {
+    protected WarehouseException(String message) { super(message); }
+    protected WarehouseException(String message, Throwable cause) { super(message, cause); }
+}
+
+public class InvalidScenarioException extends Exception {
+    public InvalidScenarioException(String message) { super(message); }
+    public InvalidScenarioException(String message, Throwable cause) { super(message, cause); }
+}
+
+// com.warehouse.simulation.TrafficManager (GridCollisionException & BatteryDepletedException boundaries)
 try {
     grid.validateMoveTarget(nextPos, destPos, blocker != null);
     r.move();
@@ -217,30 +699,201 @@ try {
         return !r.getPath().isEmpty() || r.getTarget() != null || controller.hasActiveAssignment(r.getId());
     }
     r.waitOneTick();
-    if (r.getWaitTime() >= 3 && r.getTarget() != null) rerouteToTarget(r);
+    if (r.getWaitTime() >= 3 && r.getTarget() != null) {
+        rerouteToTarget(r);
+    }
     return true;
+}
+
+// com.warehouse.io.ScenarioLoader (Checked exception boundary)
+public static int[] peekDimensions(File file) throws InvalidScenarioException {
+    if (file == null || !file.exists()) {
+        throw new InvalidScenarioException("Scenario file does not exist: " + file);
+    }
+    try {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(file);
+        int w = root.has("width") ? root.get("width").asInt(70) : 70;
+        int h = root.has("height") ? root.get("height").asInt(60) : 60;
+        if (w < 10 || h < 10 || w > 200 || h > 200) {
+            throw new InvalidScenarioException("Invalid scenario dimensions: " + w + "x" + h);
+        }
+        return new int[]{w, h};
+    } catch (InvalidScenarioException ise) {
+        throw ise;
+    } catch (Exception e) {
+        throw new InvalidScenarioException("Cannot read scenario dimensions: " + e.getMessage(), e);
+    }
+}
+
+// com.warehouse.ui.CustomizationPanel (Propagated IOException UI dialog)
+try {
+    ScenarioWriter.saveScenario(controller.getGrid(), controller.getRobots(), file.getAbsolutePath());
+    JOptionPane.showMessageDialog(this,
+            "Saved warehouse scenario to:\n" + file.getAbsolutePath(),
+            "Scenario Saved", JOptionPane.INFORMATION_MESSAGE);
+} catch (IOException ex) {
+    JOptionPane.showMessageDialog(this,
+            "Failed to save scenario:\n" + ex.getMessage(),
+            "Save Error", JOptionPane.ERROR_MESSAGE);
+}
+\end{lstlisting}
+
+\subsection{Five Gang of Four Design Patterns in Production}
+
+Five classical Gang of Four patterns \citep{gamma1994design} execute actively in production simulation paths (Table~\ref{tab:patterns}). Rather than forcing a heavyweight GoF State object hierarchy for nine lightweight lifecycle flags, \texttt{RobotState} is intentionally modeled as a \textbf{behavioral lifecycle enum} (\texttt{displayName}, \texttt{canMove()}, \texttt{isActiveMission()}, \texttt{isCarryingLoad()}), while \texttt{Robot}'s synchronized state guards and DES handlers drive transitions cleanly without per-transition heap allocations. Listing~\ref{lst:patterns} illustrates live Factory, Command, and Template Method execution.
+
+\begin{table}[t]
+\caption{Five Gang of Four design patterns integrated into live simulator execution.}
+\label{tab:patterns}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lp{4.3cm}p{5.8cm}}
+\toprule
+\textbf{Pattern} & \textbf{Core Types} & \textbf{Live Runtime Responsibility} \\
+\midrule
+Strategy & \texttt{PathfindingStrategy}, \texttt{TaskAssignmentStrategy} & Hot-swap A$^*$/Highway/Greedy routing \& auction policies \\
+Command & \texttt{TaskCommand}, \texttt{PickTaskCommand}, \texttt{StowTaskCommand} & Encapsulates live outbound pick \& inbound stow missions \\
+Observer & \texttt{PropertyChangeSupport}, \texttt{MainWindow} & Pushes throttled model updates from DES thread to Swing EDT \\
+Factory & \texttt{AgentFactory.createRobot(...)} & Instantiates \texttt{Standard}, \texttt{Fast}, or \texttt{HeavyCarrier} robots \\
+Template Method & \texttt{Robot.tick(...)} calling polymorphic hooks & Reuses battery/charge loop across specialized robot subclasses \\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{table}
+
+\begin{lstlisting}[caption={Live Factory instantiation (\texttt{AgentFactory}), Command execution (\texttt{PickTaskCommand} and \texttt{StowTaskCommand}), and Template Method (\texttt{Robot.tick}).},label={lst:patterns}]
+// com.warehouse.model.AgentFactory (Factory Pattern)
+public static Robot createRobot(String type, String id, int x, int y) {
+    if ("FAST".equalsIgnoreCase(type) || "FastRobot".equalsIgnoreCase(type)) {
+        return new FastRobot(id, x, y);
+    }
+    if ("HEAVY".equalsIgnoreCase(type) || "HeavyCarrierRobot".equalsIgnoreCase(type)) {
+        return new HeavyCarrierRobot(id, x, y);
+    }
+    return new StandardRobot(id, x, y);
+}
+
+// com.warehouse.simulation.Dispatcher & TrafficManager (Live Command Execution)
+TaskCommand pickCmd = new PickTaskCommand(controller, worker, order, finalShelf, order.getFinalDestination());
+pickCmd.execute();
+
+TaskCommand stowCmd = new StowTaskCommand(controller, r, o, currentPos, o.getLocation());
+stowCmd.execute();
+
+// com.warehouse.model.Robot (Template Method Pattern)
+@Override
+public synchronized void tick(Grid grid, List<? extends AbstractAgent> others) {
+    if (state == RobotState.CRASHED) return;
+
+    if (state == RobotState.CHARGING) {
+        battery += getChargeRatePerTick();
+        if (battery >= 100.0) {
+            battery = 100.0;
+            state = RobotState.IDLE; // Auto-wake up when full
+        }
+    } else {
+        double drain = getCurrentDrainPerTick();
+        if (drain > 0.0) {
+            drainBattery(drain);
+        }
+    }
 }
 \end{lstlisting}
 
 \subsection{Concurrency, Swing EDT Coalescing, and File Persistence}
 
-The simulation runs on a dedicated daemon thread (\texttt{SimulationEngine-Thread}) decoupled from Swing's Event Dispatch Thread (EDT). All controller mutations are guarded by \texttt{synchronized} locks, \texttt{MetricsCollector.getHistory()} returns defensive snapshot copies to prevent \texttt{ConcurrentModificationException} in the UI table, and \texttt{MainWindow.propertyChange} uses a lock-free \texttt{AtomicBoolean updatePending} coalescing gate (Listing~\ref{lst:concurrency}) so high-speed $50\times$ simulation never floods the Swing EDT queue. File I/O uses Jackson (\texttt{ScenarioLoader}, \texttt{ScenarioWriter}) to save and reload full warehouse layouts alongside each robot's polymorphic \texttt{robotType}, and \texttt{MetricsCollector.dumpToCSV} exports structured event traces for offline analysis.
+The interactive simulator executes on a dedicated daemon worker thread (\texttt{"SimulationEngine-Thread"}, configured via \texttt{setDaemon(true)}) completely isolated from Swing's Event Dispatch Thread (EDT). To guarantee zero off-EDT Swing widget reads, the EDT updates \texttt{private volatile int simulationSpeed} whenever the sidebar speed slider changes, allowing the worker thread to read \texttt{simulationSpeed} lock-free without ever querying \texttt{JSlider} directly. Model mutations in \texttt{WarehouseController} and \texttt{MetricsCollector} are \texttt{synchronized} and expose defensive snapshots (\texttt{getRobots()}, \texttt{getHistory()}), while \texttt{MainWindow.propertyChange} uses a lock-free \texttt{AtomicBoolean updatePending} coalescing gate wrapping \texttt{SwingUtilities.invokeLater} so $50\times$ simulation never floods the Swing event queue (Listing~\ref{lst:concurrency}). Concurrently, \texttt{GeneticOptimizer} evaluates chromosome populations across an 8-thread \texttt{ExecutorService} pool over isolated \texttt{WarehouseController} instances.
 
-\begin{lstlisting}[caption={Lock-free \texttt{AtomicBoolean} EDT frame coalescing in \texttt{MainWindow} (Observer + Safe Concurrency).},label={lst:concurrency}]
-// com.warehouse.ui.MainWindow.propertyChange
-if ("modelUpdate".equals(evt.getPropertyName())) {
-    if (updatePending.compareAndSet(false, true)) {
-        SwingUtilities.invokeLater(() -> {
+For durable persistence, Jackson Databind~2.15.2 (\texttt{ScenarioLoader}, \texttt{ScenarioWriter}) serializes and reloads full topologies together with each robot's polymorphic \texttt{robotType}, while \texttt{MetricsCollector.dumpToCSV} writes UTF-8 RFC-4180 CSV traces formatted under \texttt{Locale.US} so decimal weights remain immune to regional comma-decimal locales (Listing~\ref{lst:concurrency}).
+
+\begin{lstlisting}[caption={Daemon worker decoupling, lock-free \texttt{AtomicBoolean} EDT coalescing in \texttt{MainWindow}, and \texttt{Locale.US} RFC-4180 CSV export in \texttt{MetricsCollector}.},label={lst:concurrency}]
+// com.warehouse.ui.MainWindow (EDT ChangeListener -> volatile simulationSpeed; zero off-EDT Swing reads)
+simulationSpeed = Math.max(1, sidebarPanel.getSpeedSlider().getValue());
+sidebarPanel.getSpeedSlider().addChangeListener(e ->
+        simulationSpeed = Math.max(1, sidebarPanel.getSpeedSlider().getValue()));
+
+private void startSimulationThread() {
+    simulationThread = new Thread(() -> {
+        while (!Thread.currentThread().isInterrupted()) {
             try {
-                List<Robot> robots = controller.getRobots(); // Thread-safe defensive snapshot
-                gridView.recordVisits(robots);
-                gridView.repaint();
-                headerPanel.updateDetailedMetrics(activeRobots, robots.size(), completed, queued, inFlight);
-                statsPanel.updateExtendedTelemetry(ticks, controller.getDesEventsProcessed(), ...);
-            } finally {
-                updatePending.set(false);
+                long now = System.currentTimeMillis();
+                if (isRunning && !isPaused) {
+                    activeRunMillis += Math.max(0, now - lastTickWallMs);
+                    controller.tick();
+                }
+                lastTickWallMs = System.currentTimeMillis();
+                int speed = simulationSpeed;
+                int delay = Math.max(2, 1000 / Math.max(1, speed));
+                Thread.sleep(delay);
+            } catch (InterruptedException ie) {
+                break;
+            } catch (Exception e) {
+                e.printStackTrace();
             }
-        });
+        }
+    }, "SimulationEngine-Thread");
+    simulationThread.setDaemon(true);
+    simulationThread.start();
+}
+
+// com.warehouse.ui.MainWindow.propertyChange (AtomicBoolean EDT frame coalescing)
+@Override
+public void propertyChange(PropertyChangeEvent evt) {
+    if ("modelUpdate".equals(evt.getPropertyName())) {
+        if (updatePending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    List<Robot> robots = controller.getRobots();
+                    long ticks = controller.getTickCount();
+                    int completed = controller.getOrdersCompleted();
+                    int queued = controller.getInboundQueue().size() + controller.getOutboundQueue().size();
+                    int inFlight = controller.getRobotAssignments().size();
+
+                    gridView.recordVisits(robots);
+                    gridView.repaint();
+
+                    int activeRobots = (int) robots.stream()
+                            .filter(r -> !r.isIdle() || controller.getRobotAssignments().containsKey(r.getId()))
+                            .count();
+                    double avgBattery = robots.stream()
+                            .mapToDouble(Robot::getBatteryLevel)
+                            .average()
+                            .orElse(100.0);
+
+                    double elapsedSec = Math.max(0.2, activeRunMillis / 1000.0);
+                    double ordersPerSec = completed / elapsedSec;
+
+                    headerPanel.updateDetailedMetrics(activeRobots, robots.size(), completed, queued, inFlight);
+                    // Also refreshes sidebarPanel, statsPanel, fleetTablePanel, and metricsPanel
+                } finally {
+                    updatePending.set(false);
+                }
+            });
+        }
+    }
+}
+
+// com.warehouse.simulation.MetricsCollector (Locale.US RFC-4180 CSV export)
+public String toCSV() {
+    int lx = location.x;
+    int ly = location.y;
+    return String.format(Locale.US, "%d,%s,%s,%s,%.2f,%d:%d,%s",
+        tick, type,
+        escapeCsv(orderId != null ? orderId : "N/A"),
+        escapeCsv(itemDesc != null ? itemDesc : "N/A"),
+        weight, lx, ly,
+        escapeCsv(robotId != null ? robotId : "SYSTEM"));
+}
+
+public synchronized void dumpToCSV(String filename) throws IOException {
+    try (PrintWriter pw = new PrintWriter(new FileWriter(filename, StandardCharsets.UTF_8))) {
+        pw.println("Tick,Type,OrderID,Item,Weight,Location,RobotID");
+        for (WarehouseEvent e : history) {
+            pw.println(e.toCSV());
+        }
     }
 }
 \end{lstlisting}

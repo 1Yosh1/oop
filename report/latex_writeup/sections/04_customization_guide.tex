@@ -53,14 +53,31 @@ The Swing desktop interface (\texttt{MainWindow}) is organized around five works
     \item \textbf{Persistent Robot Inspector:} Clicking any robot on the floor draws its planned waypoint trajectory and displays live ID, coordinates, polymorphic class (\texttt{STANDARD}, \texttt{FAST}, \texttt{HEAVY}), \texttt{RobotState}, assigned order weight/priority, battery bar, and exact instantaneous power flow ($+\text{chargeRate}$ or $-\text{drainRate}$ per tick).
 \end{itemize}
 
+\subsection{Libraries, Frameworks, and Build Toolchain}
+
+The simulator is engineered on Java~SE~17 with zero external web servers, database drivers, or proprietary UI toolkits:
+\begin{itemize}
+    \item \textbf{Java SE 17 Standard API:} Supplies the entire simulation, concurrency, and rendering stack---\texttt{javax.swing} and \texttt{java.awt} for the double-buffered 2D floor canvas (\texttt{BufferedImage}/\texttt{Graphics2D}) and viewport-tracking Mission Control UI; \texttt{java.beans.PropertyChangeSupport} for Observer decoupling; \texttt{java.util.concurrent} (\texttt{AtomicBoolean}, \texttt{AtomicLong}, thread pools in \texttt{GeneticOptimizer}) for lock-free EDT coalescing and parallel fitness evaluation; \texttt{java.util.PriorityQueue} for the deterministic DES event calendar and prioritized order heaps; and \texttt{java.io}, \texttt{StandardCharsets}, and \texttt{Locale.US} for locale-independent UTF-8 CSV exports.
+    \item \textbf{Jackson Databind 2.15.2 (\texttt{com.fasterxml.jackson.core:jackson-databind}):} The sole runtime external dependency. Jackson was chosen over brittle manual string parsing or ad-hoc regular expressions to guarantee RFC-8259 syntax safety and clean tree-model traversal (\texttt{ObjectMapper}, \texttt{JsonNode}, \texttt{ObjectNode}, \texttt{ArrayNode}) across our \textit{dual-schema layout persistence}: \texttt{ScenarioLoader} transparently ingests both unified \texttt{"grid"} tile arrays and categorized \texttt{"shelves"}/\texttt{"chargers"}/\texttt{"inbound"}/\texttt{"outbound"} schemas while preserving polymorphic \texttt{robotType} metadata, and surfaces structural or I/O faults cleanly as checked \texttt{InvalidScenarioException}s.
+    \item \textbf{JUnit 5 Jupiter 5.10.2 (\texttt{org.junit.jupiter:junit-jupiter-api} \& \texttt{junit-jupiter-engine}):} Test-scoped verification framework powering all 10 automated test suites (32/32 tests) via \texttt{@Test}, \texttt{@DisplayName}, \texttt{assertThrows}, and \texttt{assertInstanceOf}.
+    \item \textbf{Maven Build and Packaging Toolchain:} Configured in \texttt{warehouse-sim/pom.xml} with UTF-8 encoding, Java~17 target, and five pinned plugins: \texttt{maven-compiler-plugin:3.13.0} (\texttt{<release>17</release>}), \texttt{maven-surefire-plugin:3.2.5} (JUnit~5 runner), \texttt{maven-jar-plugin:3.4.2} (standard JAR manifest \texttt{Main-Class}), \texttt{maven-shade-plugin:3.5.3} (attaches \texttt{warehouse-sim-1.0-SNAPSHOT-shaded.jar} bundling Jackson Databind with a transformed \texttt{Main-Class: com.warehouse.App} manifest for standalone execution), and \texttt{exec-maven-plugin:3.3.0} (IDE and CLI launch integration).
+\end{itemize}
+
 \subsection{Build, Test, and Execution Guide}
 
-The project uses Apache Maven with Java~17 and only two external dependencies: Jackson Databind (2.15.2) for JSON scenario I/O and JUnit (4/5) for automated verification. Listing~\ref{lst:cli} documents all entry points.
+The codebase builds cleanly from both Apache NetBeans IDE and the Apache Maven CLI on JDK~17:
+\begin{itemize}
+    \item \textbf{Apache NetBeans IDE:} Select \texttt{File} $\rightarrow$ \texttt{Open Project...}, choose the \texttt{warehouse-sim} directory (auto-detected as a Maven project via \texttt{pom.xml}), then right-click the project node to invoke \textbf{Build} (compiles and creates the shaded fat-JAR), \textbf{Test} (executes all 10 JUnit~5 suites, 32/32 passing), or \textbf{Run} (launches \texttt{com.warehouse.App} directly via \texttt{exec-maven-plugin:3.3.0}).
+    \item \textbf{Maven CLI \& Standalone Shaded JAR:} Listing~\ref{lst:cli} documents all verification, interactive GUI, packaging, fat-JAR, and headless optimization commands.
+\end{itemize}
 
-\begin{lstlisting}[language=bash,caption={Maven commands to verify all 31 JUnit tests, launch the Swing simulator, or execute headless layout optimization.},label={lst:cli}]
+\begin{lstlisting}[language=bash,caption={Maven CLI and standalone fat-JAR commands to verify all 32 JUnit~5 tests, build the shaded artifact, launch Swing Mission Control, or run headless layout optimization.},label={lst:cli}]
 cd warehouse-sim
-mvn test                                                          # Execute all 10 suites (31/31 tests, ~5.4 s)
-mvn compile exec:java -Dexec.mainClass="com.warehouse.App"         # Launch interactive Swing Mission Control UI
-mvn compile exec:java -Dexec.mainClass="com.warehouse.App" \
-    -Dexec.args="--optimize"                                      # Run multi-threaded GeneticOptimizer
+mvn test                                                    # Run all 10 JUnit 5 suites (32/32 tests)
+mvn exec:java                                               # Launch Swing Mission Control UI
+mvn package                                                 # Verify 32/32 tests & build shaded fat-JAR
+java -jar target/warehouse-sim-1.0-SNAPSHOT-shaded.jar      # Run standalone fat-JAR (Jackson bundled)
+mvn exec:java -Dexec.args="--optimize"                      # Run multi-threaded GeneticOptimizer
+java -jar target/warehouse-sim-1.0-SNAPSHOT-shaded.jar \
+    --optimize --width 50 --height 50 --robots 20 --generations 10 --out optimized_layout.json
 \end{lstlisting}

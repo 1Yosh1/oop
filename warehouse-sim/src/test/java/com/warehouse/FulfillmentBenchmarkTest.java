@@ -6,8 +6,8 @@ import com.warehouse.model.Robot;
 import com.warehouse.model.RobotState;
 import com.warehouse.model.TileType;
 import com.warehouse.simulation.WarehouseController;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
 import java.util.List;
@@ -20,20 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
 public class FulfillmentBenchmarkTest {
 
     @Test
-    @org.junit.jupiter.api.Test
-    @DisplayName("500-order throughput and energy efficiency benchmark")
+    @DisplayName("500-order throughput and energy efficiency benchmark on unmodified Mega Warehouse")
     public void testFiveHundredOrderThroughputBenchmark() {
         WarehouseController controller = new WarehouseController(70, 60);
         int robotCount = 20;
         controller.startSimulation(robotCount);
 
-        // Make shelf pickup/stow target tiles accessible for HighwayStrategy pathfinding
-        for (Point p : controller.getAllShelfLocations()) {
-            controller.getGrid().setTile(p.x, p.y, TileType.EMPTY);
-        }
-        controller.getHighwayManager().analyzeMap(controller.getGrid());
-
-        // Inject 500 high-volume orders via encapsulated controller API
+        // Inject 500 high-volume orders via encapsulated controller API (real shelf layout preserved)
         int totalOrders = 500;
         controller.clearOrderQueues();
 
@@ -71,7 +64,7 @@ public class FulfillmentBenchmarkTest {
         double elapsedSeconds = durationNs / 1_000_000_000.0;
 
         long ticksExecuted = controller.getTickCount();
-        long completedEvents = controller.getMetricsCollector().getHistory().size();
+        long completedEvents = controller.getOrdersCompleted();
         double totalEnergyConsumed = controller.getTotalEnergyConsumed();
         double avgEnergyPerEvent = totalEnergyConsumed / Math.max(1, completedEvents);
         double throughputEventsPerSec = completedEvents / Math.max(0.001, elapsedSeconds);

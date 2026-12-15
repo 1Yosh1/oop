@@ -7,8 +7,8 @@ import com.warehouse.model.*;
 import com.warehouse.model.Package;
 import com.warehouse.simulation.MetricsCollector;
 import com.warehouse.simulation.WarehouseController;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
 import java.util.*;

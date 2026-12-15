@@ -1,7 +1,7 @@
 \section{System Architecture and Discrete Event Simulation Logic}
 \label{sec:architecture}
 
-The codebase is structured into six cohesive Maven packages enforcing strict separation of concerns between domain state, discrete-event scheduling, control algorithms, evolutionary optimization, persistence, and visualization. Table~\ref{tab:packages} outlines the modular layout, and Figure~\ref{fig:uml_class} presents the complete UML class diagram spanning the four core runtime packages.
+The codebase is structured around the root launcher package \texttt{com.warehouse} and seven cohesive functional sub-packages (\texttt{model}, \texttt{des}, \texttt{des.events}, \texttt{simulation}, \texttt{optimizer}, \texttt{io}, and \texttt{ui}) enforcing strict separation of concerns between domain state, discrete-event scheduling, typed DES events, control algorithms, evolutionary optimization, persistence, and visualization. Building directly on the object-oriented foundations in Section~\ref{sec:oop_principles}, Table~\ref{tab:packages} outlines the modular layout, and Figure~\ref{fig:uml_class} presents the complete UML class diagram spanning the core runtime packages.
 
 \begin{table}[t]
 \caption{Package modularity and separation of concerns across the \texttt{warehouse-sim} Java~17 codebase.}
@@ -10,15 +10,17 @@ The codebase is structured into six cohesive Maven packages enforcing strict sep
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lp{3.4cm}p{6.2cm}}
+\begin{tabular}{lp{3.7cm}p{5.9cm}}
 \toprule
 \textbf{Package} & \textbf{Primary Classes} & \textbf{Architectural Responsibility} \\
 \midrule
-\texttt{com.warehouse.des} & \texttt{SimulationEngine}, \texttt{SimEvent}, \texttt{CapacityResource}, \texttt{DockDispatcher} & Deterministic min-heap DES clock, station queues, and 6 concrete event subclasses under \texttt{des.events}. \\
-\texttt{com.warehouse.model} & \texttt{AbstractAgent}, \texttt{Robot} (+3 subclasses), \texttt{Station} (+3 subclasses), \texttt{Position}, \texttt{Grid} & Pure domain entities, immutable value objects, battery physics, and typed domain exceptions. \\
-\texttt{com.warehouse.simulation} & \texttt{WarehouseController}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, Strategies & Encapsulated orchestration, hot-swappable pathfinding/auction strategies, commands, and CSV telemetry. \\
+\texttt{com.warehouse} & \texttt{App}, \texttt{OptimizerRunner} & Application entry points (Swing Mission Control UI and headless \texttt{--optimize} CLI). \\
+\texttt{com.warehouse.model} & \texttt{AbstractAgent}, \texttt{Robot} (+3 subclasses), \texttt{Station} (+3 subclasses), \texttt{Position}, \texttt{Grid}, \texttt{WarehouseException} & Pure domain entities, immutable value objects, battery physics, and unchecked domain exceptions. \\
+\texttt{com.warehouse.des} & \texttt{SimulationEngine}, \texttt{SimContext}, \texttt{SimEvent}, \texttt{AbstractSimEvent}, \texttt{CapacityResource}, \texttt{DockDispatcher} & Deterministic min-heap DES clock, station capacity queues, and load-balanced dock admission. \\
+\texttt{com.warehouse.des.events} & \texttt{OrderArrivalEvent}, \texttt{TaskStartEvent}, \texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent} & Six concrete polymorphic \texttt{AbstractSimEvent} subclasses driving asynchronous transitions. \\
+\texttt{com.warehouse.simulation} & \texttt{WarehouseController}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, \texttt{AbstractGridPathfinder}, Strategies, Commands & Encapsulated orchestration, hot-swappable pathfinding/auction strategies, commands, and CSV telemetry. \\
 \texttt{com.warehouse.optimizer} & \texttt{GeneticOptimizer}, \texttt{LayoutChromosome} & Multi-threaded evolutionary search over warehouse shelf and charger topologies. \\
-\texttt{com.warehouse.io} & \texttt{ScenarioLoader}, \texttt{ScenarioWriter}, \texttt{OrderLoader}, \texttt{InvalidScenarioException} & Dual-schema Jackson JSON layout/fleet persistence and boundary schema validation. \\
+\texttt{com.warehouse.io} & \texttt{ScenarioLoader}, \texttt{ScenarioWriter}, \texttt{InvalidScenarioException} & Dual-schema Jackson JSON layout/fleet persistence (\texttt{io} $\to$ \texttt{model} only) and checked validation. \\
 \texttt{com.warehouse.ui} & \texttt{MainWindow}, \texttt{HeaderPanel}, \texttt{SidebarPanel}, \texttt{WarehousePanel}, \texttt{CustomizationPanel} & Double-buffered 2D floor canvas, interactive map brush editor, and throttled Swing EDT telemetry. \\
 \bottomrule
 \end{tabular}}
@@ -46,9 +48,9 @@ guarantees 100\% deterministic replay across runs whenever random seeds are fixe
 \paragraph{Six Concrete Event Subclasses.} Every warehouse state change is scheduled and executed through six concrete subclasses of \texttt{AbstractSimEvent}:
 \begin{itemize}
     \item \texttt{OrderArrivalEvent}: enqueues an inbound or outbound \texttt{Order}, stamps \texttt{arrivalSimTime} $= \mathcal{C}$, and records \texttt{ORDER\_QUEUED}.
-    \item \texttt{TaskStartEvent}: binds the winning robot selected by \texttt{TaskAssignmentStrategy}, executes \texttt{PickTaskCommand} (outbound) or initiates \texttt{RECEIVING} (inbound), and schedules the robot's asynchronous \texttt{MoveEvent} chain.
-    \item \texttt{MoveEvent}: executes an individual asynchronous movement step for a specific robot $r$ at irregular timestamp $\mathcal{C} + \Delta t_r$, where $\Delta t_r = r.\texttt{getStepDuration()}$ (\texttt{0.50} unloaded / \texttt{0.85} loaded for \texttt{FastRobot}; \texttt{1.00} / \texttt{1.05} for \texttt{StandardRobot}; \texttt{1.00} / \texttt{1.15} for heavy-loaded \texttt{HeavyCarrierRobot}).
-    \item \texttt{DockServiceEvent}: executes discrete station loading/unloading service after polymorphic dwell $\Delta t_{\text{svc}} = \texttt{station.getServiceDuration()}$ (\texttt{0.5} inbound dock, \texttt{0.4} outbound dock, \texttt{0.3} shelf), releasing inbound dock capacity immediately upon pickup and invoking \texttt{StowTaskCommand}.
+    \item \texttt{TaskStartEvent}: binds the winning robot selected by \texttt{TaskAssignmentStrategy} (paired with \texttt{PickTaskCommand} on outbound dispatch or \texttt{startReceiving} on inbound dispatch) and schedules the robot's asynchronous \texttt{MoveEvent} chain.
+    \item \texttt{MoveEvent}: executes an individual asynchronous movement step for a specific robot $r$ at irregular timestamp $\mathcal{C} + \Delta t_r$, where $\Delta t_r = r.\texttt{getStepDuration()}$ (\texttt{0.50} unloaded / \texttt{0.85} loaded for \texttt{FastRobot}; \texttt{1.00} / \texttt{1.05} for \texttt{StandardRobot}; \texttt{1.00} / \texttt{1.15} for heavy-loaded \texttt{HeavyCarrierRobot} $>25$\,kg).
+    \item \texttt{DockServiceEvent}: executes discrete station loading/unloading service after polymorphic dwell $\Delta t_{\text{svc}} = r.\texttt{interactWithStation}(\text{station}, \text{ctx}, \text{null})$ (bounded via $\min(0.4, \texttt{station.getServiceDuration()})$ across \texttt{0.5}/\texttt{0.4} docks and \texttt{0.3} shelves), releasing inbound dock capacity immediately upon pickup and invoking \texttt{StowTaskCommand}.
     \item \texttt{TaskCompleteEvent}: updates \texttt{ShelfStation} inventory, releases outbound \texttt{DockDispatcher} capacity, records end-to-end fulfillment latency $W_o = \mathcal{C} - t_{\text{arr}}(o)$, logs \texttt{INBOUND\_STORED} or \texttt{OUTBOUND\_DELIVERED}, and triggers post-mission charging or staging.
     \item \texttt{ChargingCompletedEvent}: fires when a charging robot reaches 100\% charge, releasing its \texttt{ChargingStation} lock, logging \texttt{CHARGING\_COMPLETED}, and routing it to a staging bay.
 \end{itemize}
@@ -58,19 +60,19 @@ Figure~\ref{fig:uml_sequence} illustrates the end-to-end asynchronous message se
 \begin{center}
 \includegraphics[width=\textwidth]{figures/fig_uml_sequence.png}
 \end{center}
-\caption{UML sequence diagram illustrating an end-to-end asynchronous discrete event order fulfillment and staggered charging lifecycle across \texttt{SimulationEngine}, \texttt{Dispatcher}, \texttt{TaskCommand}, \texttt{Robot}, \texttt{TrafficManager}, and \texttt{Station}. Each robot schedules irregular per-agent \texttt{MoveEvent} chains according to its polymorphic \texttt{getStepDuration()}, resolves \texttt{GridCollisionException} boundaries via cooperative \texttt{TrafficManager} intervention, acquires capacity-bounded docks via \texttt{DockServiceEvent}, and optionally transitions to a \texttt{ChargingStation} when post-mission battery falls below threshold.}
+\caption{UML sequence diagram illustrating an end-to-end asynchronous discrete event order fulfillment and staggered charging lifecycle across \texttt{SimulationEngine}, \texttt{Dispatcher}, \texttt{TaskCommand}, \texttt{Robot}, \texttt{TrafficManager}, and \texttt{Station}. Each robot schedules irregular per-agent \texttt{MoveEvent} chains according to its polymorphic \texttt{getStepDuration()}, resolves \texttt{GridCollisionException} boundaries via peer-to-peer \texttt{Robot.tryYieldTo} coordination in \texttt{TrafficManager}, acquires capacity-bounded stations via \texttt{Robot.interactWithStation} and \texttt{DockServiceEvent}, and optionally transitions to a \texttt{ChargingStation} when post-mission battery falls below threshold.}
 \label{fig:uml_sequence}
 \end{figure}
 
 \subsection{Routing Cost Function, Dock Anti-Jam, Slotting, and Energy Physics}
 
-\paragraph{One-Way Highway A$^*$ Cost Model.} \texttt{HighwayStrategy} extends classical A$^*$ \citep{hart1968formal} with space-time reservation awareness \citep{silver2005cooperative} and directional aisle/rotary rules. Every candidate transition $(u \to v)$ is first filtered against strict physical obstacle rules: transit onto a \texttt{SHELF}, \texttt{INBOUND\_DOCK}, \texttt{OUTBOUND\_DOCK}, or \texttt{CHARGING\_STATION} tile is forbidden unless $v$ equals the exact mission destination $v^*$. For valid transitions at predicted arrival time $\tau$, the incremental edge cost is:
+\paragraph{One-Way Highway A$^*$ Cost Model.} \texttt{HighwayStrategy} extends \texttt{AbstractGridPathfinder} (reusing Manhattan heuristics, path reconstruction, and physical boundary rules) to augment classical A$^*$ \citep{hart1968formal} with space-time reservation awareness \citep{silver2005cooperative} and directional aisle/rotary rules. Every candidate transition $(u \to v)$ is first filtered against strict physical obstacle rules: transit onto a \texttt{SHELF}, \texttt{INBOUND\_DOCK}, \texttt{OUTBOUND\_DOCK}, or \texttt{CHARGING\_STATION} tile is forbidden unless $v$ equals the exact mission destination $v^*$. For valid transitions at predicted arrival time $\tau$, the incremental edge cost is:
 \begin{equation}
 \Delta g(u, v, \tau) = 1 + c_{\text{rotary}}(u, v) + c_{\text{dir}}(u, v) + c_{\text{obs}}(v) + c_{\text{pred}}(v, \tau),
 \end{equation}
 where $c_{\text{rotary}} \in \{0, 8, 14\}$ guides departing dock traffic vertically by one tile before re-entering the horizontal corridor (eliminating head-on dock-mouth collisions), $c_{\text{dir}} = 15$ penalizes counter-flow travel on alternating Northbound/Southbound storage aisles, $c_{\text{obs}} = 45$ penalizes tiles currently occupied by other robots, and $c_{\text{pred}}(v, \tau) = 20 \cdot \sum_{k=1}^{3} \mathbb{I}[\text{reserved}(v, \tau+k)]$ anticipates near-future congestion.
 
-\paragraph{Capacity-Gated Dock Admission and Cooperative Resolution.} Every perimeter dock is backed by a \texttt{CapacityResource} inside \texttt{DockDispatcher}. At dispatch time, \texttt{selectAvailableDock} scores candidate docks with free slots ($a_d < K_{\text{dock}}$) via $\text{score}(d) = 35 \cdot a_d + \|p_0 - d\|_1$, preventing multi-robot pile-ups at single dock mouths. Whenever a robot's \texttt{MoveEvent} encounters an occupied tile, \texttt{Grid.validateMoveTarget} throws \texttt{GridCollisionException}, which \texttt{TrafficManager} catches to execute (i) instant idle-blocker sidestepping, or (ii) a perpendicular yield / coordinated 2-robot lane pass for nose-to-nose conflicts. Idle robots evacuate dock aprons ($x \le 6$ or $x \ge W-7$) and disperse via checkerboard scoring across 336 dedicated North/South Staging Bay tiles.
+\paragraph{Capacity-Gated Dock Admission and Cooperative Resolution.} Each perimeter \texttt{DockStation} composes a \texttt{CapacityResource} registered directly with \texttt{DockDispatcher.registerStation(DockStation)}. At dispatch time, \texttt{selectAvailableDock} scores candidate docks with free slots ($a_d < K_{\text{dock}}$) via $\text{score}(d) = 35 \cdot a_d + \|p_0 - d\|_1$, preventing multi-robot pile-ups at single dock mouths. Whenever a robot's \texttt{MoveEvent} encounters an occupied tile, \texttt{Grid.validateMoveTarget} throws \texttt{GridCollisionException}, which \texttt{TrafficManager} catches to invoke peer-to-peer \texttt{blocker.tryYieldTo(...)} sidestepping or a coordinated 2-robot lane pass for nose-to-nose conflicts. Idle robots evacuate dock aprons ($x \le 6$ or $x \ge W-7$) and disperse via checkerboard scoring across 336 dedicated North/South Staging Bay tiles.
 
 \paragraph{3-Zone ABC/Physics Shelf Slotting and 3-Tier Charging.} Upon inbound arrival, \texttt{Dispatcher.findReachableShelf} partitions open shelf pods into three operational zones (Figure~\ref{fig:state_and_zones}(b)):
 \begin{enumerate}
@@ -78,7 +80,7 @@ where $c_{\text{rotary}} \in \{0, 8, 14\}$ guides departing dock traffic vertica
     \item \textbf{South Reinforced Zone (\texttt{HEAVY}, $w > 20$\,kg):} Minimizes $1000 \cdot \mathbb{I}[s_y < \frac{2}{3}H] + \|s - d_{\text{in}}\|_1$, concentrating heavy industrial loads on reinforced South racks served preferentially by \texttt{HeavyCarrierRobot}.
     \item \textbf{Nearest-Inbound Zone (\texttt{NORMAL}/\texttt{LOW}):} Minimizes $\|s - d_{\text{in}}\|_1$ to reduce travel distance and battery drain.
 \end{enumerate}
-Robot battery drain per active step follows $\Delta B_r = \mu_{\text{drain}} \cdot (\beta_r + \gamma_r \cdot w_{\text{load}}) \cdot \min(1, \Delta t_r)$, where $(\beta_r, \gamma_r)$ are polymorphic per robot subclass. Figure~\ref{fig:state_and_zones}(a) depicts the complete 9-state \texttt{RobotState} automaton governing mission execution, 3-tier staggered charging ($<18\%$ lockout, $<35\%$ proactive, $<70\%$ opportunistic with $\ge 82\%$ surge preemption), deadlock recovery, and crash termination.
+Robot battery drain per active step follows $\Delta B_r = \mu_{\text{drain}} \cdot (\beta_r + \gamma_r \cdot w_{\text{load}}) \cdot \min(1, \Delta t_r)$, where $(\beta_r, \gamma_r)$ are polymorphic per robot subclass. Figure~\ref{fig:state_and_zones}(a) depicts the complete 9-state \texttt{RobotState} lifecycle enum transitions governing mission execution, 3-tier staggered charging ($<18\%$ lockout, $<35\%$ proactive, $<70\%$ opportunistic with $\ge 82\%$ surge preemption), deadlock recovery, and crash termination.
 
 \begin{figure}[t]
 \begin{center}

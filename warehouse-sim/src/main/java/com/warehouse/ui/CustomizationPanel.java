@@ -7,6 +7,7 @@ import com.warehouse.simulation.WarehouseController;
 import javax.swing.*;
 import java.awt.*;
 import java.io.File;
+import java.io.IOException;
 
 /**
  * Full-page Advanced Settings & Experiment Studio with plain-language labels,
@@ -491,10 +492,16 @@ public class CustomizationPanel extends JPanel {
         chooser.setSelectedFile(new File("custom_warehouse_scenario.json"));
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();
-            ScenarioWriter.saveScenario(controller, file.getAbsolutePath());
-            JOptionPane.showMessageDialog(this,
-                    "Saved warehouse scenario to:\n" + file.getAbsolutePath(),
-                    "Scenario Saved", JOptionPane.INFORMATION_MESSAGE);
+            try {
+                ScenarioWriter.saveScenario(controller.getGrid(), controller.getRobots(), file.getAbsolutePath());
+                JOptionPane.showMessageDialog(this,
+                        "Saved warehouse scenario to:\n" + file.getAbsolutePath(),
+                        "Scenario Saved", JOptionPane.INFORMATION_MESSAGE);
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this,
+                        "Failed to save scenario:\n" + ex.getMessage(),
+                        "Save Error", JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 
@@ -504,11 +511,17 @@ public class CustomizationPanel extends JPanel {
         chooser.setSelectedFile(new File("warehouse_metrics.csv"));
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();
-            controller.getMetricsCollector().dumpToCSV(file.getAbsolutePath());
-            JOptionPane.showMessageDialog(this,
-                    "Exported " + controller.getMetricsCollector().getHistory().size()
-                            + " events to:\n" + file.getAbsolutePath(),
-                    "CSV Exported", JOptionPane.INFORMATION_MESSAGE);
+            try {
+                controller.getMetricsCollector().dumpToCSV(file.getAbsolutePath());
+                JOptionPane.showMessageDialog(this,
+                        "Exported " + controller.getMetricsCollector().getHistory().size()
+                                + " events to:\n" + file.getAbsolutePath(),
+                        "CSV Exported", JOptionPane.INFORMATION_MESSAGE);
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this,
+                        "Failed to export CSV:\n" + ex.getMessage(),
+                        "Export Error", JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 

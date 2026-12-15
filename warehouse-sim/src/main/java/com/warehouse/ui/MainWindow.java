@@ -36,8 +36,9 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
     private Thread simulationThread;
     private volatile boolean isRunning = false;
     private volatile boolean isPaused = false;
-    private long activeRunMillis = 0;
-    private long lastTickWallMs = 0;
+    private volatile long activeRunMillis = 0;
+    private volatile long lastTickWallMs = 0;
+    private volatile int simulationSpeed = 10;
     private boolean suppressSidebarSync = false;
     private final AtomicBoolean updatePending = new AtomicBoolean(false);
 
@@ -176,6 +177,10 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
 
     private void setupEventListeners() {
         // 1. Floor Mouse Selection & Live Paint Sync
+        simulationSpeed = Math.max(1, sidebarPanel.getSpeedSlider().getValue());
+        sidebarPanel.getSpeedSlider().addChangeListener(e ->
+                simulationSpeed = Math.max(1, sidebarPanel.getSpeedSlider().getValue()));
+
         gridView.setSelectionListener(robot -> {
             this.selectedRobot = robot;
             updateSidebar();
@@ -345,7 +350,7 @@ public class MainWindow extends JFrame implements PropertyChangeListener {
                         controller.tick();
                     }
                     lastTickWallMs = System.currentTimeMillis();
-                    int speed = sidebarPanel.getSpeedSlider().getValue();
+                    int speed = simulationSpeed;
                     int delay = Math.max(2, 1000 / Math.max(1, speed));
                     Thread.sleep(delay);
                 } catch (InterruptedException ie) {

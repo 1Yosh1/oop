@@ -2,41 +2,49 @@ package com.warehouse.io;
 
 import com.warehouse.model.Grid;
 import com.warehouse.model.Robot;
-import com.warehouse.simulation.WarehouseController;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 
 /**
- * Handles writing a warehouse layout (Grid and Robots) to a JSON scenario file.
+ * Persists a warehouse layout (Grid and polymorphic Robot fleet) to a JSON scenario file
+ * compatible with {@link ScenarioLoader}. Depends strictly on {@code com.warehouse.model}
+ * to avoid circular dependencies with {@code com.warehouse.simulation}.
  */
 public class ScenarioWriter {
 
     /**
-     * Saves the current state of a WarehouseController to a JSON file.
-     * The format is compatible with ScenarioLoader.
-     * @param controller The controller containing the layout to save.
-     * @param filename The path of the file to save (e.g., "optimized_layout.json").
+     * Saves the given grid topology and robot fleet to a JSON file.
+     *
+     * @param grid     the warehouse grid topology
+     * @param robots   the current fleet snapshot
+     * @param filename target file path (e.g. {@code optimized_layout.json})
+     * @throws IOException if the file cannot be written
      */
-    public static void saveScenario(WarehouseController controller, String filename) {
+    public static void saveScenario(Grid grid, List<Robot> robots, String filename) throws IOException {
+        if (grid == null) {
+            throw new IllegalArgumentException("Grid must not be null");
+        }
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode rootNode = mapper.createObjectNode();
 
-        Grid grid = controller.getGrid();
         rootNode.put("width", grid.getWidth());
         rootNode.put("height", grid.getHeight());
 
         ArrayNode robotsNode = mapper.createArrayNode();
-        for (Robot robot : controller.getRobots()) {
-            ObjectNode robotNode = mapper.createObjectNode();
-            robotNode.put("id", robot.getId());
-            robotNode.put("x", robot.getX());
-            robotNode.put("y", robot.getY());
-            robotNode.put("robotType", robot.getTypeLabel());
-            robotsNode.add(robotNode);
+        if (robots != null) {
+            for (Robot robot : robots) {
+                ObjectNode robotNode = mapper.createObjectNode();
+                robotNode.put("id", robot.getId());
+                robotNode.put("x", robot.getX());
+                robotNode.put("y", robot.getY());
+                robotNode.put("robotType", robot.getTypeLabel());
+                robotsNode.add(robotNode);
+            }
         }
         rootNode.set("robots", robotsNode);
 
@@ -52,12 +60,6 @@ public class ScenarioWriter {
         }
         rootNode.set("grid", gridNode);
 
-        try {
-            mapper.writerWithDefaultPrettyPrinter().writeValue(new File(filename), rootNode);
-            System.out.println("✅ Best layout saved to " + filename);
-        } catch (IOException e) {
-            System.err.println("❌ Failed to save scenario file: " + filename);
-            e.printStackTrace();
-        }
+        mapper.writerWithDefaultPrettyPrinter().writeValue(new File(filename), rootNode);
     }
 }

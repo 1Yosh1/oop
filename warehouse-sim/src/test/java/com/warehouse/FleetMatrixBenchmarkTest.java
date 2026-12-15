@@ -6,8 +6,8 @@ import com.warehouse.model.Robot;
 import com.warehouse.model.RobotState;
 import com.warehouse.model.TileType;
 import com.warehouse.simulation.WarehouseController;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
 import java.util.ArrayList;
@@ -50,12 +50,6 @@ public class FleetMatrixBenchmarkTest {
     private RunMetrics runScenario(int robotCount, int orderCount, String profile, int maxTicks) {
         WarehouseController controller = new WarehouseController(70, 60);
         controller.startSimulation(robotCount);
-
-        for (Point p : controller.getAllShelfLocations()) {
-            controller.getGrid().setTile(p.x, p.y, TileType.EMPTY);
-        }
-        controller.getHighwayManager().analyzeMap(controller.getGrid());
-
         controller.clearOrderQueues();
 
         for (int i = 0; i < orderCount; i++) {
@@ -96,7 +90,7 @@ public class FleetMatrixBenchmarkTest {
         double wallSeconds = durationNs / 1_000_000_000.0;
 
         long ticks = controller.getTickCount();
-        long completed = controller.getMetricsCollector().getHistory().size();
+        long completed = controller.getOrdersCompleted();
         double totalEnergy = controller.getTotalEnergyConsumed();
         double avgEnergy = totalEnergy / Math.max(1, completed);
         double throughputSec = completed / Math.max(0.001, wallSeconds);

@@ -6,11 +6,13 @@ import com.warehouse.io.ScenarioWriter;
 import com.warehouse.model.*;
 import com.warehouse.model.Package;
 import com.warehouse.simulation.*;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.*;
 public class CustomizationAndBugfixVerificationTest {
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Live Sim Integrity: 200 orders on unmodified mega_warehouse complete 100% with 0 lost orders and 0 leaked locks")
     public void testFullOrderCompletionNoLossesOrResourceLeaks() {
         WarehouseController controller = new WarehouseController(70, 60);
@@ -59,7 +60,6 @@ public class CustomizationAndBugfixVerificationTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Polymorphism & Specialist Auction: HeavyCarrierRobot wins heavy order, FastRobot sprints 2 tiles/tick unloaded")
     public void testPolymorphicSpecializationsAndAuctions() {
         Robot std = AgentFactory.createRobot("STANDARD", "R-STD", 10, 10);
@@ -99,9 +99,8 @@ public class CustomizationAndBugfixVerificationTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
-    @DisplayName("Customization: Procedural layout, hot-swapped pathfinders/assigners, live edits, and JSON save/reload")
-    public void testProceduralLayoutStrategyHotSwapAndSaveLoad() throws InvalidScenarioException {
+    @DisplayName("Customization: Procedural layout, hot-swapped pathfinders/assigners, live edits, and JSON/CSV save/reload")
+    public void testProceduralLayoutStrategyHotSwapAndSaveLoad() throws InvalidScenarioException, IOException {
         WarehouseController controller = new WarehouseController(45, 35);
         SimulationConfig cfg = controller.getConfig();
         cfg.setScenarioSource(SimulationConfig.ScenarioSource.PROCEDURAL);
@@ -147,8 +146,16 @@ public class CustomizationAndBugfixVerificationTest {
 
         // Save scenario snapshot and reload into fresh Grid
         File tempJson = new File("target/test_custom_scenario_snapshot.json");
-        ScenarioWriter.saveScenario(controller, tempJson.getAbsolutePath());
+        ScenarioWriter.saveScenario(controller.getGrid(), controller.getRobots(), tempJson.getAbsolutePath());
         assertTrue(tempJson.exists());
+
+        // Verify Locale.US CSV export produces valid 7-column rows (no European decimal commas)
+        File tempCsv = new File("target/test_metrics_export.csv");
+        controller.getMetricsCollector().dumpToCSV(tempCsv.getAbsolutePath());
+        List<String> csvLines = Files.readAllLines(tempCsv.toPath());
+        assertTrue(csvLines.size() > 1, "CSV export must contain header and events");
+        assertEquals(7, csvLines.get(1).split(",").length, "CSV row must strictly have 7 columns under any JVM locale");
+        tempCsv.delete();
 
         int[] dims = ScenarioLoader.peekDimensions(tempJson);
         assertEquals(45, dims[0]);
@@ -162,7 +169,6 @@ public class CustomizationAndBugfixVerificationTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Dock Anti-Jam & Authentic DES: 60-robot stress run never parks at docks, interleaves In/Out, and executes DES calendar")
     public void testZeroDockClumpingAndAuthenticDesExecution() {
         WarehouseController controller = new WarehouseController(70, 60);
@@ -205,7 +211,6 @@ public class CustomizationAndBugfixVerificationTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("OOP Encapsulation & Domain Integrity: Unmodifiable views, Position, Station hierarchy, and GridCollisionException")
     public void testEncapsulationPositionStationsAndCollisionBoundary() {
         WarehouseController controller = new WarehouseController(70, 60);

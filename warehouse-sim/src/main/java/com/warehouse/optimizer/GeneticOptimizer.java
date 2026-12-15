@@ -4,8 +4,6 @@ import com.warehouse.model.Robot;
 import com.warehouse.simulation.MetricsCollector;
 import com.warehouse.simulation.WarehouseController;
 
-import java.io.OutputStream;
-import java.io.PrintStream;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -81,10 +79,6 @@ public class GeneticOptimizer {
 
     private void evaluatePopulation(List<LayoutChromosome> pop, int robotCount) {
         List<Callable<Void>> tasks = new ArrayList<>();
-        PrintStream originalOut = System.out;
-        PrintStream originalErr = System.err;
-        PrintStream nullOut = new PrintStream(OutputStream.nullOutputStream());
-
         for (LayoutChromosome chromosome : pop) {
             tasks.add(() -> {
                 evaluateChromosome(chromosome, robotCount);
@@ -93,14 +87,9 @@ public class GeneticOptimizer {
         }
 
         try {
-            System.setOut(nullOut);
-            System.setErr(nullOut);
             pool.invokeAll(tasks);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } finally {
-            System.setOut(originalOut);
-            System.setErr(originalErr);
         }
     }
 

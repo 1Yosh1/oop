@@ -5,8 +5,8 @@ import com.warehouse.model.TileType;
 import com.warehouse.optimizer.GeneticOptimizer;
 import com.warehouse.optimizer.LayoutChromosome;
 import com.warehouse.simulation.WarehouseController;
-import org.junit.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
 import java.util.Collections;
@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.*;
 public class GeneticOptimizerTest {
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Verify LayoutChromosome creates valid non-overlapping coordinates")
     public void testLayoutChromosomeNonOverlappingCoordinates() {
         Random rand = new Random(42);
@@ -53,7 +52,6 @@ public class GeneticOptimizerTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Verify crossover and mutation preserve non-overlapping layout constraint")
     public void testCrossoverAndMutationPreserveConstraints() {
         Random rand = new Random(101);
@@ -74,7 +72,6 @@ public class GeneticOptimizerTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Test
     @DisplayName("Verify GeneticOptimizer runs headless and produces valid WarehouseController")
     public void testGeneticOptimizerHeadlessRun() {
         GeneticOptimizer optimizer = new GeneticOptimizer();

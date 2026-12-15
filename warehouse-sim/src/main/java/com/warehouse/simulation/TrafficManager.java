@@ -109,13 +109,10 @@ public class TrafficManager {
         Grid grid = controller.getGrid();
         boolean blockerUnassigned = !controller.hasActiveAssignment(blocker.getId()) && !controller.isHeadingToCharger(blocker);
 
-        // Case 1: Idle/unassigned blocker sidesteps immediately
+        // Case 1: Idle/unassigned blocker negotiates peer-to-peer sidestep directly
         if (blockerUnassigned && getRobotPriority(r) > getRobotPriority(blocker)) {
-            Point yieldTile = findFreeSidestep(blocker, new Point(r.getX(), r.getY()), grid);
-            if (yieldTile != null) {
+            if (blocker.tryYieldTo(r, grid, controller::isTileOccupied)) {
                 controller.releaseNonOrderTarget(blocker);
-                blocker.moveTo(Position.from(yieldTile));
-                blocker.setPath(Collections.emptyList());
                 r.move();
                 return true;
             }
@@ -124,10 +121,7 @@ public class TrafficManager {
         // Case 2: Head-on swap (r wants blocker's tile AND blocker wants r's tile)
         Point blockerNext = blocker.peekNextStep();
         if (blockerNext != null && blockerNext.x == r.getX() && blockerNext.y == r.getY()) {
-            Point sidestep = findFreeSidestep(blocker, new Point(r.getX(), r.getY()), grid);
-            if (sidestep != null) {
-                blocker.moveTo(Position.from(sidestep));
-                blocker.setPath(Collections.emptyList());
+            if (blocker.tryYieldTo(r, grid, controller::isTileOccupied)) {
                 r.move();
                 return true;
             }
@@ -138,21 +132,6 @@ public class TrafficManager {
             return true;
         }
         return false;
-    }
-
-    private Point findFreeSidestep(Robot robotToMove, Point forbiddenTile, Grid grid) {
-        int[] dx = {0, 0, 1, -1};
-        int[] dy = {1, -1, 0, 0};
-        for (int i = 0; i < 4; i++) {
-            int nx = robotToMove.getX() + dx[i];
-            int ny = robotToMove.getY() + dy[i];
-            if (!grid.isValid(nx, ny)) continue;
-            if (nx == forbiddenTile.x && ny == forbiddenTile.y) continue;
-            if (grid.getTile(nx, ny) != TileType.EMPTY) continue;
-            Point candidate = new Point(nx, ny);
-            if (!controller.isTileOccupied(candidate)) return candidate;
-        }
-        return null;
     }
 
     private void settleImmediateNonOrderArrival(Robot r) {
@@ -186,6 +165,10 @@ public class TrafficManager {
 
     public void onDesChargingCompleted(Robot r) {
         Point chargerLocation = new Point(r.getX(), r.getY());
+        Station chargerStation = controller.getStationAt(Position.from(chargerLocation));
+        if (chargerStation != null) {
+            chargerStation.releaseAccess(controller.getSimulationEngine());
+        }
         boolean released = controller.releaseResource(chargerLocation);
         if (chargerLocation.equals(r.getTarget())) {
             r.setTarget(null);
@@ -229,9 +212,9 @@ public class TrafficManager {
             return;
         }
 
-        // Polymorphic Station service time on DES Event Calendar!
+        // Direct Robot <-> Station polymorphic interaction on DES Event Calendar
         Station station = controller.getStationAt(Position.from(currentPos));
-        double serviceDelay = (station != null) ? Math.min(0.4, station.getServiceDuration()) : 0.2;
+        double serviceDelay = r.interactWithStation(station, ctx, null);
 
         ctx.schedule(new DockServiceEvent(
                 ctx.getCurrentTime() + serviceDelay, 1, ctx.nextSequenceId(), r, currentPos,
@@ -361,6 +344,10 @@ public class TrafficManager {
         if (target != null) {
             TileType targetType = grid.getTile(target.x, target.y);
             if (targetType == TileType.CHARGING_STATION && r.getX() == target.x && r.getY() == target.y) {
+                Station chargerStation = controller.getStationAt(Position.from(target));
+                if (chargerStation != null && chargerStation.hasAvailableCapacity()) {
+                    chargerStation.requestAccess(r.getId(), controller.getSimulationEngine(), c -> {});
+                }
                 r.startCharging();
                 controller.getMetricsCollector().logSystem(
                         controller.getTickCount(),

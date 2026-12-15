@@ -5,7 +5,6 @@ import com.warehouse.model.TileType;
 import com.warehouse.simulation.WarehouseController;
 
 import java.awt.Point;
-import java.lang.reflect.Method;
 import java.util.*;
 
 public class LayoutChromosome implements Comparable<LayoutChromosome> {
@@ -20,23 +19,6 @@ public class LayoutChromosome implements Comparable<LayoutChromosome> {
     private long latency = 0;
     private long waitTicks = 0;
     private long deadBatteries = 0;
-
-    private static Method scanMethod;
-    private static Method spawnFleetMethod;
-    private static Method loadOrdersMethod;
-
-    static {
-        try {
-            scanMethod = WarehouseController.class.getDeclaredMethod("scanForLocations");
-            scanMethod.setAccessible(true);
-            spawnFleetMethod = WarehouseController.class.getDeclaredMethod("spawnSmartFleet", int.class);
-            spawnFleetMethod.setAccessible(true);
-            loadOrdersMethod = WarehouseController.class.getDeclaredMethod("loadOrders");
-            loadOrdersMethod.setAccessible(true);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
 
     public LayoutChromosome(int width, int height, Set<Point> shelves, Set<Point> chargers) {
         this.width = width;
@@ -102,14 +84,7 @@ public class LayoutChromosome implements Comparable<LayoutChromosome> {
             }
         }
 
-        try {
-            if (scanMethod != null) scanMethod.invoke(wc);
-            wc.getHighwayManager().analyzeMap(grid);
-            if (spawnFleetMethod != null) spawnFleetMethod.invoke(wc, robotCount);
-            if (loadOrdersMethod != null) loadOrdersMethod.invoke(wc);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        wc.initializeCustomLayout(robotCount);
 
         return wc;
     }
@@ -155,12 +130,12 @@ public class LayoutChromosome implements Comparable<LayoutChromosome> {
         List<Point> currentShelves = new ArrayList<>(shelves);
         for (Point p : currentShelves) {
             if (rand.nextDouble() < mutationRate) {
-                shelves.remove(p);
                 for (int attempts = 0; attempts < 10; attempts++) {
                     int nx = minX + rand.nextInt(maxX - minX + 1);
                     int ny = minY + rand.nextInt(maxY - minY + 1);
                     Point np = new Point(nx, ny);
                     if (!shelves.contains(np) && !chargers.contains(np)) {
+                        shelves.remove(p);
                         shelves.add(np);
                         break;
                     }
@@ -171,12 +146,12 @@ public class LayoutChromosome implements Comparable<LayoutChromosome> {
         List<Point> currentChargers = new ArrayList<>(chargers);
         for (Point p : currentChargers) {
             if (rand.nextDouble() < mutationRate) {
-                chargers.remove(p);
                 for (int attempts = 0; attempts < 10; attempts++) {
                     int nx = minX + rand.nextInt(maxX - minX + 1);
                     int ny = minY + rand.nextInt(maxY - minY + 1);
                     Point np = new Point(nx, ny);
                     if (!shelves.contains(np) && !chargers.contains(np)) {
+                        chargers.remove(p);
                         chargers.add(np);
                         break;
                     }

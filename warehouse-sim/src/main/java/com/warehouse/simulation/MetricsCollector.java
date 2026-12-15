@@ -5,9 +5,15 @@ import java.awt.Point;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
+/**
+ * Thread-safe event telemetry collector supporting defensive history snapshots
+ * and RFC-4180 locale-independent (Locale.US) CSV export.
+ */
 public class MetricsCollector {
     public enum EventType {
         INBOUND_STORED,     // Package placed on shelf
@@ -22,15 +28,33 @@ public class MetricsCollector {
     }
 
     public record WarehouseEvent(long tick, EventType type, String orderId, String itemDesc, double weight, Point location, String robotId) {
+        public WarehouseEvent {
+            location = location != null ? new Point(location) : new Point(0, 0);
+        }
+
+        @Override
+        public Point location() {
+            return new Point(location);
+        }
+
         public String toCSV() {
-            int lx = location != null ? location.x : -1;
-            int ly = location != null ? location.y : -1;
-            return String.format("%d,%s,%s,%s,%.2f,%d:%d,%s", 
-                tick, type, 
-                orderId != null ? orderId : "N/A", 
-                itemDesc != null ? itemDesc : "N/A", 
-                weight, lx, ly, 
-                robotId != null ? robotId : "SYSTEM");
+            int lx = location.x;
+            int ly = location.y;
+            return String.format(Locale.US, "%d,%s,%s,%s,%.2f,%d:%d,%s",
+                tick,
+                type,
+                escapeCsv(orderId != null ? orderId : "N/A"),
+                escapeCsv(itemDesc != null ? itemDesc : "N/A"),
+                weight,
+                lx, ly,
+                escapeCsv(robotId != null ? robotId : "SYSTEM"));
+        }
+
+        private static String escapeCsv(String field) {
+            if (field.contains(",") || field.contains("\"") || field.contains("\n")) {
+                return "\"" + field.replace("\"", "\"\"") + "\"";
+            }
+            return field;
         }
     }
 
@@ -38,12 +62,12 @@ public class MetricsCollector {
 
     public synchronized void log(long tick, EventType type, Order order, Point location, String robotId) {
         history.add(new WarehouseEvent(
-            tick, 
-            type, 
-            order != null ? order.getId() : "N/A", 
-            order != null ? order.getItemDescription() : "N/A", 
-            (order != null && order.getPackage() != null) ? order.getPackage().getWeight() : 0.0, 
-            location != null ? new Point(location) : new Point(0, 0), 
+            tick,
+            type,
+            order != null ? order.getId() : "N/A",
+            order != null ? order.getItemDescription() : "N/A",
+            (order != null && order.getPackage() != null) ? order.getPackage().getWeight() : 0.0,
+            location != null ? new Point(location) : new Point(0, 0),
             robotId != null ? robotId : "SYSTEM"
         ));
     }
@@ -60,18 +84,15 @@ public class MetricsCollector {
         ));
     }
 
-    public synchronized void dumpToCSV(String filename) {
-        try (PrintWriter pw = new PrintWriter(new FileWriter(filename))) {
+    public synchronized void dumpToCSV(String filename) throws IOException {
+        try (PrintWriter pw = new PrintWriter(new FileWriter(filename, StandardCharsets.UTF_8))) {
             pw.println("Tick,Type,OrderID,Item,Weight,Location,RobotID");
             for (WarehouseEvent e : history) {
                 pw.println(e.toCSV());
             }
-            System.out.println("📄 METRICS: Data dumped to " + filename + " (" + history.size() + " events)");
-        } catch (IOException e) {
-            e.printStackTrace();
         }
     }
-    
+
     public synchronized void clear() { history.clear(); }
     public synchronized List<WarehouseEvent> getHistory() { return new ArrayList<>(history); }
 }

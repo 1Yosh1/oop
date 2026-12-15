@@ -16,16 +16,20 @@ public class CapacityResource {
     public record ResourceRequest(String requesterId, double requestTime, Consumer<SimContext> onGranted) {}
 
     public CapacityResource(String id, int capacity) {
-        this.id = id;
+        if (capacity <= 0) {
+            throw new IllegalArgumentException("CapacityResource capacity must be positive: " + capacity);
+        }
+        this.id = id != null ? id : "RES";
         this.capacity = capacity;
     }
 
     public synchronized void acquire(String requesterId, SimContext ctx, Consumer<SimContext> onGranted) {
+        Consumer<SimContext> callback = onGranted != null ? onGranted : c -> {};
         if (activeAllocations < capacity) {
             activeAllocations++;
-            onGranted.accept(ctx);
+            callback.accept(ctx);
         } else {
-            waitQueue.add(new ResourceRequest(requesterId, ctx != null ? ctx.getCurrentTime() : 0.0, onGranted));
+            waitQueue.add(new ResourceRequest(requesterId, ctx != null ? ctx.getCurrentTime() : 0.0, callback));
         }
     }
 

@@ -1,24 +1,39 @@
 package com.warehouse.des;
 
+import com.warehouse.model.DockStation;
+
 import java.awt.Point;
 import java.util.*;
 
 /**
- * Dynamic capacity-aware dock allocator backed by DES {@link CapacityResource} stations.
- * Prevents dock stampedes by capping concurrent robots per dock and balancing load + distance.
+ * Dynamic capacity-aware dock allocator delegating directly to each {@link DockStation}'s
+ * composed {@link CapacityResource} to enforce bounded concurrent robot admission per dock.
  */
 public class DockDispatcher {
     private final Map<Point, CapacityResource> dockResources = new HashMap<>();
     private final Map<Point, Integer> pendingAssignments = new HashMap<>();
     private int roundRobinCursor = 0;
 
-    public synchronized void registerDock(Point location, int capacity) {
-        dockResources.put(location, new CapacityResource("DOCK-" + location.x + ":" + location.y, capacity));
+    /**
+     * Registers a domain {@link DockStation} so its own composed {@link CapacityResource}
+     * governs live admission control without duplicating resource objects.
+     */
+    public synchronized void registerStation(DockStation station) {
+        if (station == null) return;
+        Point location = station.getPosition().toPoint();
+        dockResources.put(location, station.getResource());
         pendingAssignments.putIfAbsent(location, 0);
+    }
+
+    public synchronized void registerDock(Point location, int capacity) {
+        Point key = new Point(location);
+        dockResources.put(key, new CapacityResource("DOCK-" + key.x + ":" + key.y, capacity));
+        pendingAssignments.putIfAbsent(key, 0);
     }
 
     public synchronized void clear() {
         dockResources.values().forEach(CapacityResource::reset);
+        dockResources.clear();
         pendingAssignments.clear();
         roundRobinCursor = 0;
     }
@@ -38,7 +53,7 @@ public class DockDispatcher {
             int maxCap = (res != null) ? res.getCapacity() : 2;
             int active = pendingAssignments.getOrDefault(dock, 0);
             if (active >= maxCap) {
-                continue; // Admission control: dock at capacity, skip to avoid dock traffic jam
+                continue;
             }
 
             double dist = origin != null ? (Math.abs(origin.x - dock.x) + Math.abs(origin.y - dock.y)) : 0;

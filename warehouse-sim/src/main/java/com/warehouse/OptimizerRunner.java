@@ -5,6 +5,8 @@ import com.warehouse.optimizer.GeneticOptimizer;
 import com.warehouse.optimizer.LayoutChromosome;
 import com.warehouse.simulation.WarehouseController;
 
+import java.io.IOException;
+
 public class OptimizerRunner {
     public static void main(String[] args) {
         int width = 50;
@@ -13,9 +15,12 @@ public class OptimizerRunner {
         int generations = 10;
         String outputFile = "optimized_layout.json";
 
-        // Parse arguments (flags or positional)
+        // Parse arguments (flags or positional, ignoring optional --optimize prefix)
+        int posIdx = 0;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
+                case "--optimize":
+                    break;
                 case "--width":
                 case "-w":
                     if (i + 1 < args.length) width = Integer.parseInt(args[++i]);
@@ -37,13 +42,13 @@ public class OptimizerRunner {
                     if (i + 1 < args.length) outputFile = args[++i];
                     break;
                 default:
-                    // Positional fallbacks
                     if (!args[i].startsWith("-")) {
                         try {
-                            if (i == 0) width = Integer.parseInt(args[i]);
-                            else if (i == 1) height = Integer.parseInt(args[i]);
-                            else if (i == 2) robotCount = Integer.parseInt(args[i]);
-                            else if (i == 3) generations = Integer.parseInt(args[i]);
+                            if (posIdx == 0) width = Integer.parseInt(args[i]);
+                            else if (posIdx == 1) height = Integer.parseInt(args[i]);
+                            else if (posIdx == 2) robotCount = Integer.parseInt(args[i]);
+                            else if (posIdx == 3) generations = Integer.parseInt(args[i]);
+                            posIdx++;
                         } catch (NumberFormatException ignored) {
                         }
                     }
@@ -74,8 +79,12 @@ public class OptimizerRunner {
         }
 
         if (bestController != null) {
-            ScenarioWriter.saveScenario(bestController, outputFile);
-            System.out.println("Optimized layout saved to: " + outputFile);
+            try {
+                ScenarioWriter.saveScenario(bestController.getGrid(), bestController.getRobots(), outputFile);
+                System.out.println("Optimized layout saved to: " + outputFile);
+            } catch (IOException e) {
+                System.err.println("Failed to save optimized layout: " + e.getMessage());
+            }
         } else {
             System.err.println("Optimization failed to produce a valid layout.");
         }
