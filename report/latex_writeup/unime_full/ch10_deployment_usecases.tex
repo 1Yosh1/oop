@@ -1,0 +1,86 @@
+\section{Deployment Architecture and Use Case View}
+
+\subsection{Deployment Overview}
+The Autonomous Warehouse Discrete Event Simulator is engineered as a portable, zero-infrastructure Java~17 software distribution that runs identically across macOS, Linux, and Windows workstations without requiring any external database, cloud account, or web server. Three primary execution modes are supported out-of-the-box:
+
+\subsubsection{1. Interactive Workstation Node (Apache NetBeans IDE or Shaded JAR)}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Apache NetBeans IDE:} Opening \texttt{warehouse-sim/} directly as a Maven project allows one-click Build, Test (\texttt{33/33 JUnit 5}), and Run (\texttt{com.warehouse.App}).
+    \item \textbf{Standalone Shaded Uber-JAR:} Executing \texttt{java -jar target/warehouse-sim-1.0-SNAPSHOT-shaded.jar} launches the full Swing Mission Control studio with Jackson Databind~2.17.0 bundled directly inside the archive.
+    \item \textbf{Dual-Thread Runtime Topology:} Inside the JVM, the Swing Event Dispatch Thread (EDT) renders \texttt{MainWindow} and handles mouse/keyboard inputs, while the daemon \texttt{SimulationEngine-Thread} advances \texttt{WarehouseController.tick()} asynchronously.
+\end{itemize}
+
+\subsubsection{2. Headless CLI Optimization Node (\texttt{--optimize})}
+Passing \texttt{--optimize} to \texttt{App.main()} delegates directly to \texttt{OptimizerRunner} without instantiating any Swing window. This enables headless evolutionary shelf optimization via \texttt{GeneticOptimizer} on terminals or CI servers.
+
+\subsubsection{3. Local Filesystem Persistence}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Bundled Scenarios:} Classpath resource \texttt{/scenarios/mega\_warehouse.json} ($70\times 60$, 1,201 stations) loads instantaneously on startup.
+    \item \textbf{User Scenarios \& Telemetry:} Custom layouts saved via \texttt{ScenarioWriter} and KPI logs exported via \texttt{MetricsCollector} persist locally as human-readable JSON and \texttt{Locale.US} RFC-4180 CSV files.
+\end{itemize}
+
+\subsection{Scalability Considerations}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{$O(\log N)$ Future Event List:} \texttt{SimulationEngine}'s binary min-heap scales smoothly from small unit-test grids to $90 \times 70$ procedural warehouses hosting $2{,}150+$ shelves and $60+$ active robots at $>92{,}000$ events/sec.
+    \item \textbf{Coalesced UI Refresh:} Because \texttt{MainWindow} drops redundant \texttt{modelUpdate} notifications while a repaint is already queued (\texttt{AtomicBoolean}), high-speed simulation ticks never saturate the EDT.
+    \item \textbf{Independent Headless Instances:} Because all simulation state is encapsulated inside non-static \texttt{WarehouseController} instances (no global mutable singletons), multiple \texttt{LayoutChromosome} evaluations can scale horizontally across CPU cores in future parallel GA extensions.
+\end{itemize}
+
+\subsection{Combined Deployment and Component Diagram}
+Figure~\ref{fig:ch10_deploy} illustrates the physical JVM execution node, internal thread and component boundaries, and local filesystem persistence artifacts.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_deployment_component.png}
+    \caption{Combined Deployment and Component Architecture Diagram (Java~17 JVM \& Local Storage).}
+    \label{fig:ch10_deploy}
+\end{figure}
+
+\subsection{Data Structure Class Diagram}
+Figure~\ref{fig:ch10_ds} documents the core domain data structures, immutable value records, behavioral enumerations, bounded generic registry, and configuration objects shared across the simulator and JSON persistence layer.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_datastructure_class.png}
+    \caption{Data Structure Class Diagram --- Core Value Objects, Enumerations, Generic Registry, and Configuration Schema.}
+    \label{fig:ch10_ds}
+\end{figure}
+
+\subsection{Use Case View}
+
+The Use Case View captures functional interactions from the perspective of each human and automated actor engaging with the Autonomous Warehouse DES. We identify three primary actors:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Simulation Operator:} Controls live playback, scales fleet size and mix, hot-swaps pathfinding and task assignment algorithms, inspects robot telemetry, and exports CSV reports.
+    \item \textbf{Floor Designer / Warehouse Architect:} Designs custom warehouse topologies using the 8-brush Map Builder or procedural generator, configures dock capacity and battery drain stress, and saves/loads JSON scenarios.
+    \item \textbf{Automated DES Engine \& Genetic Optimizer:} Executes irregular-timestamp events, enforces station capacity queues, negotiates peer-to-peer collision yielding, triggers auto-recharging, and evolves optimized layouts headlessly.
+\end{enumerate}
+
+\subsubsection{Simulation Operator Use Cases}
+The Simulation Operator interacts primarily with the \emph{Warehouse Floor}, \emph{Live Telemetry}, \emph{Fleet Table}, and \emph{Event Log} tabs of Mission Control. Operators can start, pause, or step the DES clock, adjust simulation speed smoothly via the volatile speed slider, spawn or remove robots live, switch routing/auction policies mid-run, inspect individual robot routes and battery states, and export RFC-4180 CSV metrics (Figure~\ref{fig:ch10_uc_op}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_uc_operator.png}
+    \caption{Simulation Operator Use Case Diagram.}
+    \label{fig:ch10_uc_op}
+\end{figure}
+
+\subsubsection{Floor Designer / Architect Use Cases}
+The Floor Designer uses \texttt{CustomizationPanel} and the 2D canvas toolbars to paint Empty aisles, Shelves, Inbound/Outbound Docks, Charging Stations, and Parking Spots live onto the floor, generate procedural layouts up to $90\times 70$, adjust dock capacity ($K_{\text{dock}}$) and battery stress multipliers, and persist or reload validated JSON scenario files (Figure~\ref{fig:ch10_uc_des}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_uc_designer.png}
+    \caption{Floor Designer / Warehouse Architect Use Case Diagram.}
+    \label{fig:ch10_uc_des}
+\end{figure}
+
+\subsubsection{Automated DES Engine \& GA Optimizer Use Cases}
+Operating without direct user input during simulation runs or \texttt{--optimize} CLI invocations, the automated DES engine and Genetic Optimizer advance the min-heap Future Event List, gate dock and charger capacity queues, resolve corridor collisions via peer-to-peer \texttt{tryYieldTo()}, manage automatic battery recharge cycles, and evolve improved shelf layouts across generations (Figure~\ref{fig:ch10_uc_auto}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_uc_automated.png}
+    \caption{Automated DES Engine and Genetic Optimizer Use Case Diagram.}
+    \label{fig:ch10_uc_auto}
+\end{figure}

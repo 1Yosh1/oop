@@ -1,0 +1,69 @@
+\section{Technical Existing Codebase Inspection}
+
+Before executing our final architectural refactoring sprint, we performed a rigorous technical inspection of our entire \texttt{warehouse-sim/} Java codebase. The objective was to establish a transparent engineering baseline, expose subtle OOP violations or concurrency hazards, and produce a concrete refactoring checklist across every package.
+
+\subsection{Inspection Scope}
+
+Our technical review audited seven engineering dimensions:
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Code Organization \& Module Boundaries:} Package cohesion, acyclic imports, naming consistency, and removal of dead prototype files.
+    \item \textbf{Build Configuration \& Dependency Hygiene:} Maven plugin versions, minimal third-party dependencies, NetBeans out-of-the-box compatibility, and standalone shaded JAR packaging.
+    \item \textbf{Strict OOP Compliance:} Absence of \texttt{instanceof} branching in production code, zero \texttt{setAccessible(true)} reflection hacks, strict \texttt{private} information hiding, interface multi-typing, and custom generics.
+    \item \textbf{Test Suite Coverage \& Benchmark Validity:} Migration from legacy JUnit~4 to JUnit~5 Jupiter, verification of exception boundaries, and audit of benchmark floor invariants.
+    \item \textbf{Concurrency \& Thread Safety:} Safe handoffs between \texttt{SimulationEngine-Thread} and the Swing Event Dispatch Thread (EDT), defensive copying, and \texttt{volatile}/\texttt{synchronized} guards.
+    \item \textbf{Persistence \& Error Handling:} Checked vs.\ unchecked exception contracts, locale-safe CSV formatting, and user-facing I/O error feedback.
+    \item \textbf{Documentation Completeness:} Root NetBeans setup guide, JavaDoc clarity, and 1:1 alignment between UML diagrams and live Java signatures.
+\end{itemize}
+
+\subsection{Key Findings}
+
+Table~\ref{tab:ch5_findings} summarizes the concrete findings uncovered during our baseline technical inspection alongside the exact engineering remediations we applied.
+
+\begin{table}[H]
+\centering
+\caption{Technical Codebase Inspection --- Key Findings and Applied Remediations.}
+\label{tab:ch5_findings}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Dimension} & \textbf{Baseline Technical Finding} & \textbf{Remediation Implemented} \\
+\midrule
+Structure \& Dead Code & Five unused Java classes (\texttt{OrderLoader}, \texttt{DebugDump}, \texttt{StateDumper}, \texttt{SimulationResult}, \texttt{ManhattanStrategy}), stray \texttt{gen.py}, and build dirs (\texttt{\&\&/}, \texttt{-d/}, \texttt{javac/}). & Deleted all dead files and non-Java scripts; verified clean 7-package Java~17 layout. \\
+OOP Dispatch & \texttt{instanceof} checks in \texttt{BatteryAwareAssigner}, \texttt{WarehousePanel}, and \texttt{WarehouseController}. & Replaced 100\% with polymorphic \texttt{getTaskAffinity()}, \texttt{getAccentColorRgb()}, and \texttt{Station.acceptStow/dispensePick}. \\
+Encapsulation \& Reflection & \texttt{protected} coordinates in \texttt{AbstractAgent}; \texttt{setAccessible(true)} reflection in \texttt{LayoutChromosome} and \texttt{DeadlockRecoveryTest}. & Made fields \texttt{private}; added public \texttt{initializeCustomLayout()} and \texttt{replaceRobots()}; zero reflection remaining. \\
+Package Cycles & \texttt{ScenarioWriter} (\texttt{io}) imported \texttt{WarehouseController} (\texttt{simulation}), creating an \texttt{io <-> simulation} cycle. & Refactored signature to \texttt{saveScenario(Grid, List<Robot>, String) throws IOException}. \\
+Testing \& Benchmarks & Legacy JUnit~4; \texttt{FleetMatrixBenchmarkTest} and \texttt{FulfillmentBenchmarkTest} cleared shelves before benchmarking. & Upgraded to JUnit~5 (5.10.2), fixed benchmark setup, verified 33/33 passing tests. \\
+Concurrency \& I/O & Off-EDT \texttt{JSlider.getValue()} read in \texttt{MainWindow}; locale-dependent CSV; unchecked \texttt{InvalidScenarioException}. & Added \texttt{volatile simulationSpeed}, \texttt{Locale.US} RFC-4180 CSV, checked \texttt{InvalidScenarioException}, and \texttt{JOptionPane} error dialogs. \\
+Polymorphism Breadth & No class implemented multiple interfaces; no custom generic container written by our team. & Added \texttt{Movable} + \texttt{Rechargeable} on \texttt{Robot}, overloaded \texttt{moveTo}/\texttt{recharge}, and generic \texttt{EntityRegistry<T>}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Recommended Next Steps (Baseline Action Plan)}
+\begin{enumerate}[leftmargin=1.4em]
+    \item Purge all unused prototype files and break bidirectional package dependencies.
+    \item Eliminate every \texttt{instanceof} check and reflection call across main and test sources.
+    \item Wire live \texttt{CapacityResource} gating into both \texttt{DockStation} and \texttt{ChargingStation}.
+    \item Introduce multi-typing interfaces, method overloading, and custom bounded generics.
+    \item Upgrade to pure JUnit~5, bundle Jackson via \texttt{maven-shade-plugin}, and verify NetBeans execution.
+\end{enumerate}
+
+\subsection{Package and Class-Level Review}
+
+\subsubsection{Core Domain Package (\texttt{com.warehouse.model})}
+Houses \texttt{AbstractAgent}, \texttt{Robot} (\texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}), \texttt{Movable}, \texttt{Rechargeable}, \texttt{EntityRegistry<T>}, \texttt{Station} (\texttt{DockStation}, \texttt{ShelfStation}, \texttt{ChargingStation}), \texttt{Grid}, \texttt{Position}, \texttt{TileType}, \texttt{RobotState}, \texttt{Order}, \texttt{Package}, \texttt{AgentFactory}, and runtime exceptions (\texttt{WarehouseException}, \texttt{BatteryDepletedException}, \texttt{GridCollisionException}). \emph{Review takeaway:} Making \texttt{Robot} and \texttt{Station} abstract and locking all agent state behind validated \texttt{synchronized} methods establishes an airtight domain boundary.
+
+\subsubsection{DES Kernel Packages (\texttt{com.warehouse.des} \& \texttt{com.warehouse.des.events})}
+Houses \texttt{SimContext}, \texttt{SimulationEngine}, \texttt{SimEvent}, \texttt{AbstractSimEvent}, \texttt{CapacityResource}, \texttt{DockDispatcher}, and five concrete events (\texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent}, \texttt{OrderArrivalEvent}). \emph{Review takeaway:} Wiring each \texttt{DockStation}'s own \texttt{CapacityResource} directly into \texttt{DockDispatcher.registerStation()} eliminated duplicate queue state and ensured exact FIFO dock bay contention.
+
+\subsubsection{Simulation \& Strategy Package (\texttt{com.warehouse.simulation})}
+Houses \texttt{WarehouseController}, \texttt{SimulationConfig}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, \texttt{MetricsCollector}, \texttt{ProceduralLayoutGenerator}, \texttt{AbstractGridPathfinder} (\texttt{AStarStrategy}, \texttt{HighwayStrategy}, \texttt{GreedyPathStrategy}), \texttt{TaskAssignmentStrategy} (\texttt{BatteryAwareAssigner}, \texttt{NearestRobotAssigner}, \texttt{RoundRobinAssigner}), and \texttt{TaskCommand} (\texttt{PickTaskCommand}, \texttt{StowTaskCommand}). \emph{Review takeaway:} Extracting \texttt{AbstractGridPathfinder} and a \texttt{default selectRobot()} method removed hundreds of lines of duplicated search and auction boilerplate.
+
+\subsubsection{Persistence \& Optimizer Packages (\texttt{com.warehouse.io} \& \texttt{com.warehouse.optimizer})}
+Houses \texttt{ScenarioLoader}, \texttt{ScenarioWriter}, checked \texttt{InvalidScenarioException}, \texttt{GeneticOptimizer}, \texttt{LayoutChromosome}, and \texttt{OptimizerRunner}. \emph{Review takeaway:} Removing \texttt{System.setOut} redirection in \texttt{GeneticOptimizer} and fixing \texttt{--optimize} CLI argument shifting ensured clean headless batch runs.
+
+\subsubsection{Presentation Package (\texttt{com.warehouse.ui})}
+Houses \texttt{MainWindow}, \texttt{WarehousePanel}, \texttt{HeaderPanel}, \texttt{SidebarPanel}, \texttt{StatsPanel}, \texttt{FleetTablePanel}, \texttt{MetricsPanel}, \texttt{CustomizationPanel}, and \texttt{DarkTheme}. \emph{Review takeaway:} Removing forced \texttt{sun.java2d.opengl=true} in \texttt{App.java} improved cross-platform macOS/Linux/Windows graphics stability, while \texttt{AtomicBoolean} coalescing eliminated EDT paint storms.
+
+\subsection{Overall Recommendations}
+By conducting this class-level audit before finalizing release artifacts, we converted every structural weakness into a clean, verifiable engineering improvement---producing a zero-\texttt{instanceof}, reflection-free, thread-safe Java~17 codebase with 100\% JUnit~5 pass rate.

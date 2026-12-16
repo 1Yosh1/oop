@@ -1,0 +1,155 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{caption}
+
+\onehalfspacing
+
+% Color palette matching UniME academic report & IntelliJ dark-code blocks
+\definecolor{unimenavy}{RGB}{30,58,95}
+\definecolor{unimeblue}{RGB}{54,95,145}
+\definecolor{unimeteal}{RGB}{13,148,136}
+\definecolor{idebg}{RGB}{30,31,34}
+\definecolor{idetext}{RGB}{226,232,240}
+\definecolor{idekw}{RGB}{207,142,109}
+\definecolor{idecm}{RGB}{122,126,133}
+\definecolor{idestr}{RGB}{106,171,115}
+\definecolor{ideframe}{RGB}{67,69,74}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=unimenavy,
+    urlcolor=unimeblue,
+    citecolor=unimenavy,
+    pdftitle={Autonomous Warehouse Discrete Event Simulator - Software Engineering and OOP Report},
+    pdfauthor={Eyoas Gizachew Zewdie, Abenezer Mulugeta Anshiso}
+}
+
+\lstset{
+    language=Java,
+    backgroundcolor=\color{idebg},
+    basicstyle=\ttfamily\footnotesize\color{idetext},
+    keywordstyle=\color{idekw}\bfseries,
+    commentstyle=\color{idecm}\itshape,
+    stringstyle=\color{idestr},
+    frame=single,
+    rulecolor=\color{ideframe},
+    framesep=6pt,
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4,
+    aboveskip=9pt,
+    belowskip=9pt,
+    xleftmargin=4pt,
+    xrightmargin=4pt
+}
+
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{3}
+
+\titleformat{\section}{\Large\bfseries\color{unimenavy}}{\thesection.}{0.55em}{}[\vspace{-0.35em}\color{unimeblue}\rule{\textwidth}{0.7pt}]
+\titleformat{\subsection}{\large\bfseries\color{unimeblue}}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{unimenavy}}{\thesubsubsection}{0.45em}{}
+
+\captionsetup{font={small,it},labelfont=bf}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\sloppy
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}Autonomous Warehouse DES --- Software Engineering \& OOP}
+\fancyhead[R]{\small\color{gray}University of Messina (MIFT)}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% ==================== OFFICIAL UNIME COVER PAGE ====================
+\begin{titlepage}
+    \centering
+    \vspace*{0.5cm}
+    \includegraphics[width=3.8cm]{figures/fig_unime_seal.png}\\[0.55cm]
+    {\LARGE\scshape\color{unimenavy} Universit\`a degli Studi di Messina}\\[0.25cm]
+    {\color{unimeblue}\rule{0.84\textwidth}{1.3pt}}\\[0.9cm]
+
+    {\large Department of Mathematical and Computer Sciences,\\
+    Physical Sciences and Earth Sciences (MIFT)}\\[0.35cm]
+    {\normalsize Bachelor's Degree in Computer Science (L-31)\\
+    Subject: Software Engineering and Object-Oriented Programming}\\[2.2cm]
+
+    {\large\bfseries\color{unimeblue} Title}\\[0.4cm]
+    {\huge\bfseries\color{unimenavy} Autonomous Warehouse Discrete Event Simulator}\\[0.35cm]
+    {\large\itshape\color{gray} A Pure Java~17 Multi-Agent Robotic Mobile Fulfillment System Simulator \& Optimization Studio}\\[3.0cm]
+
+    \vfill
+    \begin{tabularx}{\textwidth}{@{}X r@{}}
+        \textbf{\large Supervisor:} & \textbf{\large Students:} \\[0.3cm]
+        \textbf{Prof.\ Salvatore Distefano} & \textbf{Eyoas Gizachew Zewdie (548192)} \\
+        & \textbf{\&} \\
+        & \textbf{Abenezer Mulugeta Anshiso (548718)} \\
+    \end{tabularx}
+    \vspace{1.0cm}
+
+    {\small Academic Year 2025--2026}
+\end{titlepage}
+
+% ==================== FRONT MATTER ====================
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% ==================== MAIN CHAPTERS ====================
+\input{unime_full/ch01_intro}
+\clearpage
+\input{unime_full/ch02_initial_inspection}
+\clearpage
+\input{unime_full/ch03_agile}
+\clearpage
+\input{unime_full/ch04_scrum}
+\clearpage
+\input{unime_full/ch05_tech_inspection}
+\clearpage
+\input{unime_full/ch06_requirements}
+\clearpage
+\input{unime_full/ch07_tools}
+\clearpage
+\input{unime_full/ch08_sprints_1_3}
+\clearpage
+\input{unime_full/ch08_sprints_4_6}
+\clearpage
+\input{unime_full/ch09_architecture}
+\clearpage
+\input{unime_full/ch10_deployment_usecases}
+\clearpage
+\input{unime_full/ch11_oop_intro_mod1_mod2}
+\clearpage
+\input{unime_full/ch11_oop_mod3_mod4_mod5}
+\clearpage
+\input{unime_full/ch12_empirical_summary}
+
+\end{document}

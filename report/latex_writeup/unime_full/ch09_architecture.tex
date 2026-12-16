@@ -1,0 +1,143 @@
+\section{Software Architecture}
+
+\subsection{Introduction}
+In complex multi-agent simulation software, choosing the right architectural pattern determines whether interactive visualization, deterministic algorithmic experiments, and automated unit testing can coexist cleanly or collapse into tightly coupled spaghetti code. For the Autonomous Warehouse Discrete Event Simulator, we adopted a \textbf{Layered, Event-Driven Model--View--Controller (MVC)} architecture enriched with \textbf{Strategy}, \textbf{Command}, \textbf{Factory}, \textbf{Template Method}, and \textbf{Observer} design patterns.
+
+At its core, this architecture strictly partitions responsibilities across three tiers connected by explicit event and command connectors (Figure~\ref{fig:ch9_layered}):
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Presentation Clients (Swing EDT Views):} Lightweight interactive views (\texttt{WarehousePanel}, \texttt{SidebarPanel}, \texttt{StatsPanel}, \texttt{FleetTablePanel}, \texttt{MetricsPanel}, \texttt{CustomizationPanel}) that observe state snapshots, render 2D warehouse graphics, and forward user commands without embedding domain physics.
+    \item \textbf{Core Simulation Services (Headless Controller \& DES Kernel):} Authoritative domain logic (\texttt{WarehouseController}, \texttt{SimulationEngine}, \texttt{TrafficManager}, \texttt{DockDispatcher}, \texttt{GeneticOptimizer}) operating completely independently of AWT/Swing windowing so headless CLI optimizers and JUnit~5 tests run at full native speed.
+    \item \textbf{Connectors and Event Buses:} Explicit decoupling substrates---\texttt{PropertyChangeSupport} (Observer bus bridging simulation to Swing EDT), \texttt{PriorityQueue<SimEvent>} (min-heap Future Event List), \texttt{TaskCommand} objects, and Jackson \texttt{ObjectMapper} I/O streams.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_layered_mvc_arch.png}
+    \caption{Autonomous Warehouse DES --- Layered Event-Driven MVC and Connector Architecture.}
+    \label{fig:ch9_layered}
+\end{figure}
+
+\subsection{Key Characteristics}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Strict Headless/GUI Separation:} Zero Swing classes are imported inside \texttt{com.warehouse.model}, \texttt{des}, \texttt{simulation}, \texttt{io}, or \texttt{optimizer}. The exact same \texttt{WarehouseController} drives both the 60-FPS desktop studio and 100\% headless JUnit benchmarks.
+    \item \textbf{Asynchronous Event-Driven Scheduling:} Simulation time advances strictly from event to event via \texttt{SimulationEngine}'s min-heap queue, eliminating wasted idle-tick polling and preserving exact sub-tick speed ratios ($0.5$, $1.0$, $1.5$).
+    \item \textbf{Pluggable Behavioral Extensibility:} Pathfinding algorithms, task auction scorers, robot tiers, and station types plug into abstract interfaces/superclasses, adhering strictly to the Open--Closed Principle.
+    \item \textbf{Thread-Safe Presentation Isolation:} Background DES computation runs on \texttt{SimulationEngine-Thread}, while UI rendering executes exclusively on the Swing EDT using \texttt{AtomicBoolean} repaint coalescing and synchronized defensive copies.
+\end{enumerate}
+
+\subsection{When and Why to Use This Architecture}
+A Layered Event-Driven MVC architecture is ideal whenever a computationally intensive discrete-event or multi-agent simulation must simultaneously support: (1) interactive real-time visual debugging and live floor editing, (2) high-speed headless batch benchmarking and evolutionary optimization, and (3) rigorous automated unit/integration testing without GUI flakiness.
+
+\subsection{Benefits and Trade-Offs}
+
+\subsubsection{Advantages}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Clear Separation of Concerns:} Physics, queueing, pathfinding, persistence, and Swing graphics live in cohesive, independently maintainable packages.
+    \item \textbf{Zero-GUI Automated Verification:} All 33 JUnit~5 tests and the \texttt{--optimize} Genetic Algorithm execute directly on the headless kernel in seconds, even on remote CI runners without a display.
+    \item \textbf{Live Runtime Hot-Swapping:} Operators can swap pathfinders (\texttt{HighwayStrategy} $\leftrightarrow$ \texttt{AStarStrategy} $\leftrightarrow$ \texttt{GreedyPathStrategy}) or auction policies mid-simulation without rebuilding state.
+    \item \textbf{Deterministic Repeatability:} Fixed RNG seeds and $(t, \text{seq})$ event tie-breaking produce repeatable empirical benchmark traces.
+    \item \textbf{High Code Reuse:} Template Method base classes (\texttt{AbstractGridPathfinder}, \texttt{Robot}, \texttt{AbstractSimEvent}) eliminate duplicated search, battery, and ordering boilerplate.
+    \item \textbf{Smooth UI Responsiveness:} Decoupling background DES ticks from coalesced Swing EDT repaints prevents UI freezing even at maximum simulation speed.
+    \item \textbf{Effortless Future Extension:} Adding a new robot class (e.g., \texttt{DroneAgent}) or new station type requires zero modifications to existing controller loops.
+\end{enumerate}
+
+\subsubsection{Disadvantages and Trade-Offs}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Defensive Copying Overhead:} Returning defensive copies of \texttt{Robot.getPath()} and immutable \texttt{Position} snapshots incurs minor heap allocation per frame to guarantee thread safety.
+    \item \textbf{Higher Initial Class Count:} Clean abstraction across 7 packages (69 classes) introduces more files to navigate than a monolithic script, mitigated via strict package naming and UML documentation.
+    \item \textbf{Synchronization Discipline Required:} Engineers must respect EDT boundaries (\texttt{volatile simulationSpeed}, \texttt{SwingUtilities.invokeLater}) whenever adding new interactive controls.
+    \item \textbf{Explicit Parameter Handoffs:} Prohibiting circular imports (\texttt{io <-> simulation}) requires passing explicit \texttt{(Grid, List<Robot>, String)} arguments to \texttt{ScenarioWriter}.
+\end{enumerate}
+
+\subsection{System Components, Connectors, and Pattern Styles}
+
+\subsubsection{1. Presentation Views (Clients)}
+\texttt{MainWindow} (\texttt{JFrame} + \texttt{PropertyChangeListener}) hosts six collaborating views: \texttt{HeaderPanel} (top KPI ribbon and playback controls), \texttt{WarehousePanel} (zoomable 2D floor, robot vectors, planned routes, and traffic heatmap), \texttt{SidebarPanel} (quick presets, brush bar, selected-robot telemetry), \texttt{StatsPanel} (real-time throughput/battery/dock telemetry), \texttt{FleetTablePanel} (live tabular fleet inspection), \texttt{MetricsPanel} (historical event log table), and \texttt{CustomizationPanel} (8-brush editor, procedural generator, and JSON/CSV I/O).
+
+\subsubsection{2. Core Engine Services}
+\texttt{WarehouseController} acts as the central application facade coordinating \texttt{SimulationEngine} (min-heap DES clock), \texttt{DockDispatcher} (capacity-gated dock bay broker), \texttt{Dispatcher} (order auctioneer), \texttt{TrafficManager} (movement, P2P yielding, and charging router), \texttt{StuckMonitor} (deadlock detector), \texttt{EntityRegistry<Robot>} (generic $O(1)$ ID and subtype index), and \texttt{MetricsCollector} (time-series snapshot recorder).
+
+\subsubsection{3. Connectors}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Observer Bus (\texttt{PropertyChangeSupport}):} Fires \texttt{"modelUpdate"} events from \texttt{WarehouseController} to \texttt{MainWindow}.
+    \item \textbf{Future Event List (\texttt{PriorityQueue<SimEvent>}):} Connects asynchronous domain events (\texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent}, \texttt{OrderArrivalEvent}) to \texttt{SimulationEngine}.
+    \item \textbf{Command Channel (\texttt{TaskCommand}):} Encapsulates \texttt{PickTaskCommand} and \texttt{StowTaskCommand} payloads executed upon station arrival.
+    \item \textbf{Jackson \& CSV Streams:} Connects \texttt{ScenarioLoader}/\texttt{Writer} and \texttt{MetricsCollector} to local filesystem JSON/CSV artifacts.
+\end{itemize}
+
+\subsubsection{4. Five Gang of Four Patterns in Production}
+Our simulator embeds five classic GoF patterns as first-class architectural pillars: \textbf{Strategy} (\texttt{PathfindingStrategy}, \texttt{TaskAssignmentStrategy}), \textbf{Template Method} (\texttt{Robot.tick()}, \texttt{AbstractGridPathfinder.findPath()}), \textbf{Command} (\texttt{PickTaskCommand}, \texttt{StowTaskCommand}), \textbf{Factory Method} (\texttt{AgentFactory.createRobot()}), and \textbf{Observer} (\texttt{PropertyChangeSupport} $\to$ \texttt{MainWindow}).
+
+\subsection{Global System UML Class and Sequence Diagrams}
+Figures~\ref{fig:ch9_uml_class} and~\ref{fig:ch9_uml_seq} present the complete system-wide UML Class Diagram and the asynchronous DES Sequence Diagram tracing an order from arrival through P2P yielding, dock service, and UI refresh.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_uml_class.png}
+    \caption{Global System UML Class Diagram Across All Core Packages.}
+    \label{fig:ch9_uml_class}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_uml_sequence.png}
+    \caption{Global UML Sequence Diagram --- Asynchronous DES Order Dispatch, MoveEvent Chain, P2P Yielding, and Dock Service.}
+    \label{fig:ch9_uml_seq}
+\end{figure}
+
+\subsection{Mission Control User Interface Walkthrough}
+Figures~\ref{fig:ch9_ui1} through~\ref{fig:ch9_ui6} document all six primary views captured directly from our running Java~17 Swing application during an active Mega Warehouse simulation ($70 \times 60$ floor, 1,201 stations).
+
+\subsubsection{1. Main Mission Control Floor View}
+Displays the top KPI header ribbon, the live 2D \texttt{WarehousePanel} with color-coded robot tiers, active target trajectories, and battery gauges, alongside the right-hand \texttt{SidebarPanel} showing live telemetry and selected-robot details.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_ui_floor_mission_control.png}
+    \caption{Mission Control Main View --- Header Ribbon, Live 2D Warehouse Floor Canvas, and Telemetry Sidebar.}
+    \label{fig:ch9_ui1}
+\end{figure}
+
+\subsubsection{2. Congestion Heatmap and Active Route Overlay}
+Toggling the live congestion heatmap highlights heavily traversed aisles in warm tones while rendering the selected robot's planned A*/Highway path directly over the floor.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_ui_heatmap_floor.png}
+    \caption{2D Warehouse Floor with Active Traffic Density Heatmap and Highlighted Robot Trajectory.}
+    \label{fig:ch9_ui2}
+\end{figure}
+
+\subsubsection{3. Live Telemetry Dashboard (\texttt{StatsPanel})}
+Streams real-time DES events processed, order throughput, average fleet battery, shelf occupancy percentage, and active dock utilization.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_ui_telemetry.png}
+    \caption{Live Telemetry Tab (\texttt{StatsPanel}) --- Real-Time DES KPIs and Fleet Health Metrics.}
+    \label{fig:ch9_ui3}
+\end{figure}
+
+\subsubsection{4. Fleet Inspector Table (\texttt{FleetTablePanel})}
+Provides a structured tabular breakdown of every autonomous agent---showing ID, polymorphic type label (\texttt{Standard}, \texttt{Fast}, \texttt{Heavy}), behavioral \texttt{RobotState}, battery percentage, grid coordinates, and current assigned order.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_ui_fleet_table.png}
+    \caption{Fleet Inspector Tab (\texttt{FleetTablePanel}) --- Live Per-Robot State, Battery, and Assignment Table.}
+    \label{fig:ch9_ui4}
+\end{figure}
+
+\subsubsection{5. Historical Event Log and Metrics Table (\texttt{MetricsPanel})}
+Displays periodic simulation telemetry snapshots recorded by \texttt{MetricsCollector}, ready for one-click RFC-4180 CSV export.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_ui_event_log.png}
+    \caption{Event Log Tab (\texttt{MetricsPanel}) --- Historical Telemetry Snapshots Recorded by \texttt{MetricsCollector}.}
+    \label{fig:ch9_ui5}
+\end{figure}
+
+\subsubsection{6. Advanced Settings \& 8-Brush Map Builder (\texttt{CustomizationPanel})}
+Unifies procedural floor generation (grid dimensions, shelf density, fleet composition), algorithm hot-swapping, dock capacity and battery stress sliders, JSON Save/Load, and CSV export into one studio panel.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_ui_map_builder.png}
+    \caption{Advanced Settings \& Map Builder Tab (\texttt{CustomizationPanel}) --- Procedural Generator, Strategy Controls, and Persistence.}
+    \label{fig:ch9_ui6}
+\end{figure}

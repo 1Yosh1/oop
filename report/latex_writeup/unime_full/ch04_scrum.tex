@@ -1,0 +1,132 @@
+\section{Scrum Overview}
+
+Scrum is the most widely adopted Agile framework for structuring complex software engineering work into transparent, manageable iterations. By organizing our development timeline into six short sprints, Scrum gave our two-student team crisp milestone boundaries, measurable Definition of Done criteria, and regular opportunities to inspect both the running simulator and our OOP codebase quality.
+
+\subsection{Scrum Roles}
+
+Scrum defines three core accountabilities, which we adapted pragmatically to our two-person university team (Figure~\ref{fig:scrum_roles}):
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Product Owner:} Owns \emph{what} is built and \emph{why}, prioritizing the Product Backlog against Prof.\ Salvatore Distefano's Software Engineering and OOP course requirements and user-experience goals (coordinated by Eyoas Zewdie with continuous alignment with course guidelines).
+    \item \textbf{Scrum Master:} Facilitates Scrum discipline, keeps sprints focused, tracks Definition of Ready (DoR) and Definition of Done (DoD) gates, and clears technical or tooling blockers (shared facilitation between Abenezer Anshiso and Eyoas Zewdie).
+    \item \textbf{Development Team:} Owns \emph{how} and \emph{how cleanly} every increment is engineered---spanning Java~17 domain modeling, DES scheduling, pathfinding, Swing Mission Control UI, Jackson persistence, Genetic Optimization, JUnit~5 testing, and technical reporting (both Eyoas Zewdie and Abenezer Anshiso).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_scrum_roles.png}
+    \caption{Scrum Roles and Team Accountabilities in the Autonomous Warehouse DES Project.}
+    \label{fig:scrum_roles}
+\end{figure}
+
+\subsection{Scrum Artifacts}
+
+Three transparent Scrum artifacts anchored our planning and progress tracking (Figure~\ref{fig:scrum_artifacts}):
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Product Backlog:} The living, priority-ordered list of all features, architectural refactors, bug fixes, and verification epics (\texttt{WHS-01} through \texttt{WHS-12}) required for the simulator.
+    \item \textbf{Sprint Backlog:} The subset of high-priority backlog items committed for the active sprint, decomposed into concrete Java classes, interfaces, and JUnit~5 test tasks (\texttt{WHS-101} through \texttt{WHS-606}).
+    \item \textbf{Verified Increment:} The cumulative, working software state at sprint end satisfying our Definition of Done: clean \texttt{mvn test} pass, zero compiler warnings/errors, updated UML documentation, and runnable Swing or CLI demonstration.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_scrum_artifacts.png}
+    \caption{Scrum Artifacts Flow from Prioritized Product Backlog to Verified Maven Increment.}
+    \label{fig:scrum_artifacts}
+\end{figure}
+
+\subsection{Reasons for Selecting Scrum Agile}
+
+Even with a compact two-developer team, Scrum provided essential structure without administrative bloat. Without sprint boundaries, ambitious multi-module Java projects easily drift into half-finished UI experiments or untested refactors. Scrum's time-boxed sprints forced us to close each architectural layer cleanly---verifying core physics before adding routing, verifying routing before upgrading to min-heap DES, and verifying the DES engine before attaching the Swing Mission Control dashboard. Equally valuable, Scrum's Sprint Reviews and Retrospectives built an explicit feedback loop that motivated our Sprint~6 OOP purity audit.
+
+\subsection{Product Backlog}
+
+Figure~\ref{fig:backlog_board} displays our consolidated twelve-epic Product Backlog (\texttt{WHS-01} to \texttt{WHS-12}), showing sprint allocation, priority tier, and final completion status across the entire project lifecycle.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.99\textwidth]{figures/fig_product_backlog_board.png}
+    \caption{Autonomous Warehouse DES Product Backlog Board (\texttt{WHS-01} through \texttt{WHS-12}).}
+    \label{fig:backlog_board}
+\end{figure}
+
+\subsection{Why We Chose Scrum over Other Agile Frameworks}
+
+\subsubsection{Kanban}
+While Kanban's visual continuous-flow board is excellent for ongoing maintenance teams, it lacks fixed sprint boundaries and built-in review/retrospective cadences. Our academic schedule required deterministic milestone checkpoints where major subsystems (DES engine, UI studio, JUnit~5 suite, final report) could be demonstrated and verified as cohesive releases.
+
+\subsubsection{Lean Software Development}
+Lean's focus on eliminating waste aligned well with our decision to delete dead prototype classes and avoid unnecessary external frameworks, but Lean does not prescribe concrete planning, backlog refinement, or sprint demo ceremonies needed to keep two developers tightly synchronized across seven Java packages.
+
+\subsubsection{Extreme Programming (XP)}
+We actively incorporated XP engineering habits---specifically automated JUnit testing, pair design reviews, and aggressive refactoring---into our daily workflow. However, pure XP centers on coding practices rather than cross-subsystem release planning across architecture, empirical benchmarking, and formal report deliverables; combining Scrum management with XP testing discipline gave us the best of both worlds.
+
+\subsubsection{Crystal Development}
+Crystal's flexibility requires teams to assemble custom ceremonies and tracking artifacts from scratch. Adopting Scrum's well-understood roles, backlogs, and sprint reviews allowed us to begin productive Java development immediately on Day~1.
+
+\subsection{Product Refinement}
+
+Product Backlog Refinement ensured that candidate user stories were decomposed, clarified, estimated, and architecturally unblocked before entering Sprint Planning.
+
+\subsubsection{Definition of Ready (DoR) for a Story}
+Every backlog item had to satisfy four readiness criteria before sprint selection:
+\begin{itemize}[leftmargin=1.4em]
+    \item Clear user-story title and role/goal/benefit description.
+    \item Measurable, testable acceptance criteria (mappable to JUnit assertions or live UI verification).
+    \item Target Java package(s) and interface dependencies explicitly identified.
+    \item Zero unresolved architectural or algorithmic blockers.
+\end{itemize}
+
+\subsubsection{Cadence, Participants, and Refinement Agenda}
+Refinement sessions ran mid-sprint for 45--60 minutes with both team members (Eyoas Zewdie and Abenezer Anshiso), following a repeatable four-step agenda: (1) \textbf{Review \& Clarify} candidate stories (15~min), (2) \textbf{Split \& Decompose} large epics into class-level vertical slices (15~min), (3) \textbf{Draft Acceptance Criteria} covering edge cases such as battery exhaustion, grid bounds, and corrupt JSON (10~min), and (4) \textbf{Prioritize \& DoR Verification} (5~min).
+
+\subsubsection{Refinement of Top 10 Backlog Items}
+Table~\ref{tab:full_refinement} records the refinement actions applied to our top ten backlog items before sprint execution.
+
+\begin{table}[H]
+\centering
+\caption{Product Backlog Refinement of Top 10 Core Backlog Items.}
+\label{tab:full_refinement}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l X c@{}}
+\toprule
+\textbf{ID} & \textbf{Title} & \textbf{Refinement Actions} & \textbf{DoR} \\
+\midrule
+WHS-01 & Core OOP Model \& Grid & Define immutable \texttt{Position} record, private \texttt{AbstractAgent} fields, abstract \texttt{Robot} and \texttt{Station} hierarchies. & \checkmark \\
+WHS-02 & Battery Physics \& Faults & Specify per-tier drain/charge formulas and unchecked \texttt{BatteryDepletedException} transition to \texttt{CRASHED}. & \checkmark \\
+WHS-03 & Pluggable Pathfinding & Extract \texttt{AbstractGridPathfinder} template; define A*, Highway One-Way A*, and Greedy cost hooks. & \checkmark \\
+WHS-04 & Task Auction \& Commands & Add \texttt{default selectRobot()} on \texttt{TaskAssignmentStrategy}; split \texttt{Pick}/\texttt{StowTaskCommand}. & \checkmark \\
+WHS-05 & P2P Yielding \& Recovery & Specify \texttt{Robot.tryYieldTo()} adjacent-tile sidestep rules and \texttt{StuckMonitor} stall threshold. & \checkmark \\
+WHS-06 & Min-Heap DES Kernel & Define \texttt{SimContext} / \texttt{SimEvent} contracts, monotonic $(t, \text{seq})$ tie-breaking, and async \texttt{MoveEvent}. & \checkmark \\
+WHS-07 & Capacity Station Queues & Wire \texttt{CapacityResource} FIFO wait-queues into \texttt{DockStation} and \texttt{ChargingStation}. & \checkmark \\
+WHS-08 & Swing Mission Control UI & Plan 5 tabs, \texttt{AtomicBoolean} EDT coalescing, \texttt{volatile} speed, and dark-theme canvas rendering. & \checkmark \\
+WHS-09 & Map Builder \& Generator & Specify 8 tile brushes, facility safety invariants, and procedural $90\times 70$ generation. & \checkmark \\
+WHS-12 & OOP Audit \& JUnit 5 QA & Define zero-\texttt{instanceof}/zero-reflection gate, \texttt{Movable}/\texttt{Rechargeable}, \texttt{EntityRegistry<T>}, 33 JUnit~5 tests. & \checkmark \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Refinement Outputs:} Top backlog stories marked Ready for Sprint Planning, concrete Java interface contracts agreed upon before coding, and technical spikes (such as Swing EDT repaint profiling and Jackson shading) flagged early.
+
+\subsection{How We Adhered to Scrum Agile}
+
+\subsubsection{Planning in Sprints}
+At the opening of each sprint, we selected 2--3 coherent user stories, broke them into 6 concrete engineering tasks with hour estimates, and balanced workload across domain logic, UI, and testing.
+
+\subsubsection{No Modifications Mid-Sprint}
+Once a sprint's scope was committed, we protected the sprint goal from mid-sprint feature creep---logging new ideas (such as traffic heatmaps or procedural generation presets) directly onto the Product Backlog for subsequent sprints.
+
+\subsubsection{Frequent Sync Check-Ins}
+Short daily sync check-ins (10--15 minutes) reviewed completed commits, verified \texttt{mvn test} status, and surfaced interface mismatches immediately.
+
+\subsubsection{Shippable Increments}
+Every sprint targeted a demo-ready, compiling Maven build with automated JUnit verification---ensuring the project remained runnable at every point in its Git history.
+
+\subsubsection{Sprint Reviews and Retrospectives}
+At each sprint close, we ran live demonstrations of the new capabilities (interactive floor canvas, benchmark outputs, or CLI optimizer) and conducted a focused retrospective asking \emph{"What went well?"} and \emph{"What will we improve next sprint?"}. Figure~\ref{fig:scrum_sprint_cycle} summarizes our sprint execution loop.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/fig_agile_scrum_overview.png}
+    \caption{Scrum Sprint Execution Cycle and Iterative Delivery Cadence.}
+    \label{fig:scrum_sprint_cycle}
+\end{figure}

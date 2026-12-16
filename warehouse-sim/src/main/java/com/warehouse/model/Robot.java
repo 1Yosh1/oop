@@ -12,7 +12,7 @@ import java.util.function.Predicate;
  * polymorphic specialization hooks (drivetrain speed, energy drain, task auction affinity, accent color),
  * direct peer-to-peer collision yielding, and station interaction.
  */
-public abstract class Robot extends AbstractAgent {
+public abstract class Robot extends AbstractAgent implements Movable, Rechargeable {
     private double battery = 100.0;
     private RobotState state = RobotState.IDLE;
     private Package load = null;
@@ -35,11 +35,7 @@ public abstract class Robot extends AbstractAgent {
         if (state == RobotState.CRASHED) return;
 
         if (state == RobotState.CHARGING) {
-            battery += getChargeRatePerTick();
-            if (battery >= 100.0) {
-                battery = 100.0;
-                state = RobotState.IDLE; // Auto-wake up when full
-            }
+            recharge();
         } else {
             double drain = getCurrentDrainPerTick();
             if (drain > 0.0) {
@@ -171,6 +167,26 @@ public abstract class Robot extends AbstractAgent {
     }
 
     public synchronized void waitOneTick() { this.waitTime++; }
+
+    // --- Rechargeable Interface & Ad-Hoc Polymorphism (Overloaded recharge) ---
+    @Override
+    public synchronized void recharge() {
+        recharge(getChargeRatePerTick());
+    }
+
+    @Override
+    public synchronized void recharge(double amount) {
+        if (state == RobotState.CRASHED || amount <= 0.0) return;
+        battery = Math.min(100.0, battery + amount);
+        if (battery >= 100.0 && state == RobotState.CHARGING) {
+            state = RobotState.IDLE;
+        }
+    }
+
+    @Override
+    public synchronized boolean needsRecharge(double thresholdPercent) {
+        return state != RobotState.CRASHED && battery <= thresholdPercent;
+    }
 
     // --- Battery Physics ---
     public synchronized void drainBattery(double amount) {

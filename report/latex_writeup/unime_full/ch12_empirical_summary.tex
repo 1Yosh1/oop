@@ -1,0 +1,89 @@
+\section{Empirical Verification, Benchmarks, and Summary}
+
+\subsection{Automated JUnit 5 Verification Suite (33/33 Passing Tests)}
+Every architectural refactoring, OOP invariant, concurrency safeguard, and simulation algorithm is guarded continuously by ten JUnit~5 Jupiter (\texttt{5.10.2}) test suites executed via \texttt{mvn clean package}. Table~\ref{tab:ch12_tests} catalogs all ten verification suites and their exact coverage.
+
+\begin{table}[H]
+\centering
+\caption{Complete JUnit 5 Automated Verification Suite Inventory (33 Tests, 0 Failures, 0 Errors).}
+\label{tab:ch12_tests}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l c X@{}}
+\toprule
+\textbf{Test Suite Class} & \textbf{Tests} & \textbf{Verified Engineering \& OOP Contracts} \\
+\midrule
+\texttt{AppTest} & 1 & Core Maven bootstrap and baseline controller initialization sanity. \\
+\texttt{PhysicsAndBatteryTest} & 4 & Heterogeneous drain rates, payload weight penalty, charging wake-up, \texttt{BatteryDepletedException}. \\
+\texttt{TaskAuctionTest} & 3 & \texttt{BatteryAwareAssigner}, \texttt{NearestRobotAssigner}, \texttt{RoundRobinAssigner}, and priority preemption. \\
+\texttt{DeadlockRecoveryTest} & 3 & Narrow-corridor head-on collision yielding (\texttt{tryYieldTo}) and \texttt{StuckMonitor} recovery (zero reflection). \\
+\texttt{DiscreteEventSimulationTest} & 5 & Min-heap $(t,\text{seq})$ ordering, async speed ratios, FIFO \texttt{CapacityResource}, and \texttt{DockDispatcher}. \\
+\texttt{DesignPatternsVerificationTest} & 6 & Factory, Strategy, Command, Observer, polymorphic stations, checked exceptions, \texttt{Movable}/\texttt{Rechargeable} multi-typing, overloading, and generic \texttt{EntityRegistry<T>}. \\
+\texttt{CustomizationAndBugfixVerificationTest} & 4 & 8-brush live edits, procedural floor generation, facility safety guards, and JSON/CSV persistence. \\
+\texttt{GeneticOptimizerTest} & 2 & Multi-generation \texttt{GeneticOptimizer} evolution and \texttt{LayoutChromosome} validity. \\
+\texttt{FleetMatrixBenchmarkTest} & 3 & Unmodified Mega Warehouse fleet scaling and pathfinding strategy ablation. \\
+\texttt{FulfillmentBenchmarkTest} & 2 & End-to-end 200-order fulfillment throughput and latency stability benchmarks. \\
+\midrule
+\textbf{Total (\texttt{mvn clean package})} & \textbf{33} & \textbf{100\% Passing (0 Failures, 0 Errors, 0 Skipped; 6.7\,s execution).} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Controlled Empirical Benchmark Evaluation}
+To validate that our Discrete Event Simulator exhibits realistic physical warehouse dynamics rather than toy linear animations, we executed ten controlled empirical experiments on the $70 \times 60$ Mega Warehouse (1,201 stations) and procedural topologies up to $90 \times 70$ (2,150 shelves). Figures~\ref{fig:ch12_f1} through~\ref{fig:ch12_f6} present our complete empirical results.
+
+\subsubsection{1. Fleet Scaling and Pathfinding Ablation}
+Scaling from 25 to 40 robots cuts 200-order makespan by \textbf{32.7\%}, whereas pushing further from 40 to 60 yields only 15.9\% speedup while surging collision interventions by $+79.6\%$ due to aisle congestion. Switching from \texttt{GreedyPathStrategy} to \texttt{HighwayStrategy} slashes collision interventions by \textbf{43.7\%} (Figure~\ref{fig:ch12_f1}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_fleet_and_ablations.png}
+    \caption{Empirical Benchmark --- Nonlinear Fleet Capacity Scaling and Pathfinding Strategy Ablation.}
+    \label{fig:ch12_f1}
+\end{figure}
+
+\subsubsection{2. Heterogeneous Fleet Mix and Priority Order Preemption}
+Under \texttt{BatteryAwareAssigner} leveraging polymorphic \texttt{Robot.getTaskAffinity(Package)}, a specialist \texttt{50\% Fast / 50\% Heavy} fleet lowers heavy-order energy cost by \textbf{29.6\%} while preserving express order prioritization (Figure~\ref{fig:ch12_f2}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_fleet_mix_and_priority.png}
+    \caption{Empirical Benchmark --- Heterogeneous Fleet Composition and Order Priority Queueing.}
+    \label{fig:ch12_f2}
+\end{figure}
+
+\subsubsection{3. Dock Capacity Saturation and Battery Stress Survival}
+Varying dock bay capacity $K_{\text{dock}} \in \{1..5\}$ reveals clear throughput saturation at $K_{\text{dock}}=3$ bays. Under severe $3.0\times$ battery drain stress, raising the automatic recharge threshold to 50\% achieves \textbf{zero mid-aisle battery crashes} (Figure~\ref{fig:ch12_f3}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_dock_cap_and_battery_stress.png}
+    \caption{Empirical Benchmark --- Dock Bay Saturation ($K_{\text{dock}}$) and $3.0\times$ Battery Stress Survival.}
+    \label{fig:ch12_f3}
+\end{figure}
+
+\subsubsection{4. Robot State Utilization and Slotting Distribution}
+Analyzing time spent across behavioral \texttt{RobotState} transitions confirms balanced utilization across receiving, stowing, picking, shipping, and charging states without chronic \texttt{STUCK} starvation (Figure~\ref{fig:ch12_f4}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_robot_state_machine_and_slotting.png}
+    \caption{Empirical Benchmark --- Behavioral Robot State Machine Occupancy and Storage Slotting.}
+    \label{fig:ch12_f4}
+\end{figure}
+
+\subsubsection{5. Closed-Loop Continuous Arrival Stability and Procedural Scalability}
+Under continuous dynamic \texttt{OrderArrivalEvent} streams, queue lengths stabilize cleanly below capacity (Figure~\ref{fig:ch12_f5}). Across procedurally generated floors up to $90 \times 70$ (2,150 shelves), our min-heap DES maintains $>92{,}000$ events/sec headless throughput (Figure~\ref{fig:ch12_f6}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_closed_loop_des.png}
+    \caption{Empirical Benchmark --- Closed-Loop Dynamic Order Arrival Stability.}
+    \label{fig:ch12_f5}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{figures/fig_procedural_scalability.png}
+    \caption{Empirical Benchmark --- Procedural Topology Scalability up to $90 \times 70$ (2,150 Shelves, $>92$k Events/sec).}
+    \label{fig:ch12_f6}
+\end{figure}
+
+\subsection{Summary}
+The \textbf{Autonomous Warehouse Discrete Event Simulator} is a comprehensive, pure Java~17 multi-agent fulfillment center simulation, interactive visualization, and layout optimization platform engineered across six iterative Agile Scrum sprints. Combining a deterministic min-heap DES kernel (\texttt{SimulationEngine}), strictly encapsulated heterogeneous \texttt{Robot} and \texttt{Station} hierarchies, direct peer-to-peer collision yielding, interface multi-typing (\texttt{Movable}, \texttt{Rechargeable}), all three forms of polymorphism (inclusion overriding, ad-hoc overloading, and custom bounded generics \texttt{EntityRegistry<T>}), five Gang of Four design patterns, a multithreaded Swing Mission Control studio with an 8-brush Map Builder, decoupled Jackson JSON and RFC-4180 CSV persistence, and a headless Genetic Layout Optimizer, the project satisfies every Software Engineering and Object-Oriented Programming principle in live production code.
+
+Rigorously verified by 33/33 passing JUnit~5 tests, zero \texttt{instanceof} or reflection shortcuts, ten empirical benchmark suites, and packaged as an out-of-the-box Apache NetBeans Maven project and standalone shaded uber-JAR, this architecture establishes a rock-solid foundation for future extensions such as multi-floor vertical lifts, stochastic order forecasting, and reinforcement-learning dispatch policies.

@@ -25,6 +25,7 @@ import java.util.*;
 public class WarehouseController {
     private Grid grid;
     private final List<Robot> robots;
+    private final EntityRegistry<Robot> robotRegistry = new EntityRegistry<>();
     private final PropertyChangeSupport support;
     private final SimulationConfig config;
 
@@ -229,6 +230,7 @@ public class WarehouseController {
         }
 
         this.robots.clear();
+        this.robotRegistry.clear();
         this.scheduledRobots.clear();
         scanForLocations();
         highwayManager.analyzeMap(grid);
@@ -242,6 +244,7 @@ public class WarehouseController {
                 if (grid.isValid(sr.getPosition()) && grid.getTile(sr.getPosition()) != TileType.SHELF) {
                     sr.setDrainMultiplier(config.getBatteryDrainMultiplier());
                     robots.add(sr);
+                    robotRegistry.register(sr);
                 }
             }
             nextRobotSeq = robots.size() + 1;
@@ -292,10 +295,20 @@ public class WarehouseController {
      */
     public synchronized void replaceRobots(List<Robot> customRobots) {
         this.robots.clear();
+        this.robotRegistry.clear();
         this.scheduledRobots.clear();
         if (customRobots != null) {
             this.robots.addAll(customRobots);
+            this.robotRegistry.registerAll(customRobots);
         }
+    }
+
+    public EntityRegistry<Robot> getRobotRegistry() {
+        return robotRegistry;
+    }
+
+    public Optional<Robot> findRobotById(String id) {
+        return robotRegistry.findById(id);
     }
 
     public synchronized void scanForLocations() {
@@ -667,6 +680,7 @@ public class WarehouseController {
         Robot r = AgentFactory.createRobot(type, id, x, y);
         r.setDrainMultiplier(config.getBatteryDrainMultiplier());
         robots.add(r);
+        robotRegistry.register(r);
         config.setFleetSize(robots.size());
         support.firePropertyChange("modelUpdate", null, tickCount);
         return r;
@@ -682,6 +696,7 @@ public class WarehouseController {
                 }
                 scheduledRobots.remove(r.getId());
                 robots.remove(i);
+                robotRegistry.unregister(r.getId());
                 config.setFleetSize(robots.size());
                 support.firePropertyChange("modelUpdate", null, tickCount);
                 return true;
@@ -914,6 +929,7 @@ public class WarehouseController {
 
     public void spawnSmartFleet(int count) {
         robots.clear();
+        robotRegistry.clear();
         scheduledRobots.clear();
         Random rand = new Random(42);
         int fastCount = (count * config.getFastRobotPercent()) / 100;
@@ -926,7 +942,9 @@ public class WarehouseController {
         for (Point p : spawnCandidates) {
             if (spawned >= count) break;
             if (grid.getTile(p.x, p.y) == TileType.EMPTY && !isTileOccupied(p)) {
-                robots.add(createConfiguredFleetRobot(spawned, fastCount, heavyCount, p.x, p.y));
+                Robot spawnedRobot = createConfiguredFleetRobot(spawned, fastCount, heavyCount, p.x, p.y);
+                robots.add(spawnedRobot);
+                robotRegistry.register(spawnedRobot);
                 spawned++;
             }
         }
@@ -937,7 +955,9 @@ public class WarehouseController {
             int y = rand.nextInt(grid.getHeight());
             Point p = new Point(x, y);
             if (grid.getTile(x, y) == TileType.EMPTY && !isTileOccupied(p)) {
-                robots.add(createConfiguredFleetRobot(spawned, fastCount, heavyCount, x, y));
+                Robot spawnedRobot = createConfiguredFleetRobot(spawned, fastCount, heavyCount, x, y);
+                robots.add(spawnedRobot);
+                robotRegistry.register(spawnedRobot);
                 spawned++;
             }
         }

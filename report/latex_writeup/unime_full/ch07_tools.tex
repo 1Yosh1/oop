@@ -1,0 +1,51 @@
+\section{Tools and Technologies}
+
+In this chapter, we survey the complete ecosystem of programming languages, libraries, build plugins, testing frameworks, and documentation tools used to engineer, verify, and package the Autonomous Warehouse Discrete Event Simulator. For each category, we explain \emph{what} it does, \emph{why} we selected it, and potential future extensions.
+
+\subsection{Core Simulation and Language Technologies}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Java 17 (LTS):} The sole runtime language of the simulator. Java~17 provides strong static typing, \texttt{record} value types (used for immutable \texttt{Position}), enhanced \texttt{switch} expressions (used in strategy selection and brush handling), interface \texttt{default} methods, bounded generics, and a mature JIT compiler capable of executing $>92{,}000$ DES events/sec.
+    \item \textbf{Java Collections \& Concurrency Framework (\texttt{java.util}, \texttt{java.util.concurrent}):} Supplies \texttt{PriorityQueue} for the $O(\log N)$ Future Event List, \texttt{LinkedHashMap} for deterministic \texttt{EntityRegistry<T>} ordering, \texttt{ArrayDeque}/\texttt{LinkedList} for robot paths and station wait-queues, and \texttt{AtomicBoolean} for lock-free UI repaint coalescing.
+    \item \textbf{Rationale:} Pure Java~17 guarantees 100\% adherence to Prof.\ Distefano's Java-only requirement with cross-platform portability across macOS, Windows, and Linux JVMs.
+    \item \textbf{Alternatives / Future Extensions:} Future releases could adopt Java~21 virtual threads for parallel Monte Carlo parameter sweeps across multiple independent \texttt{WarehouseController} instances.
+\end{itemize}
+
+\subsection{Desktop User Interface and Visualization Technologies}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Java Swing (\texttt{javax.swing}) \& Java2D (\texttt{java.awt.Graphics2D}):} Drives \texttt{MainWindow}, custom dark-theme panels (\texttt{DarkTheme}), the zoomable 2D \texttt{WarehousePanel} with anti-aliased robot vectors, battery gauges, planned path splines, and translucent congestion heatmaps, plus interactive tables (\texttt{JTable}) and sliders.
+    \item \textbf{JavaBeans Observer Bus (\texttt{java.beans.PropertyChangeSupport}):} Decouples background DES updates from Swing UI views cleanly using standard JDK interfaces.
+    \item \textbf{Rationale:} Unlike JavaFX (which requires external platform-specific native SDK bundles on JDK~17+), Swing is shipped inside every standard JDK~17 distribution and opens immediately in Apache NetBeans IDE without extra VM module flags.
+    \item \textbf{Alternatives / Future Extensions:} Future iterations could add a JavaFX 3D isometric floor viewer or exportable MP4 replay recordings while reusing the untouched headless DES kernel.
+\end{itemize}
+
+\subsection{Data Persistence and Serialization Technologies}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Jackson Databind (\texttt{com.fasterxml.jackson.core:jackson-databind:2.17.0}):} The single third-party runtime library in \texttt{pom.xml}. Used cleanly by \texttt{ScenarioLoader} and \texttt{ScenarioWriter} to deserialize bundled \texttt{/scenarios/mega\_warehouse.json} and read/write custom user layouts.
+    \item \textbf{Standard Java I/O (\texttt{java.io}, \texttt{java.nio.file}) \& \texttt{Locale.US}:} Used by \texttt{MetricsCollector} to write standards-compliant RFC-4180 CSV telemetry files with guaranteed decimal-point formatting across international operating systems.
+    \item \textbf{Rationale:} Local JSON and CSV persistence keeps the simulator 100\% self-contained and offline-capable, avoiding external database setup failures during academic evaluation.
+\end{itemize}
+
+\subsection{Build, Testing, Development, and Diagramming Tools}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Apache Maven (3.9+):} Declarative build lifecycle configured in \texttt{warehouse-sim/pom.xml} with:
+    \begin{itemize}
+        \item \texttt{maven-compiler-plugin:3.13.0} (Java~17 release target)
+        \item \texttt{maven-surefire-plugin:3.2.5} (automated JUnit~5 runner)
+        \item \texttt{maven-jar-plugin:3.4.2} (sets \texttt{Main-Class: com.warehouse.App})
+        \item \texttt{maven-shade-plugin:3.5.3} (bundles Jackson into \texttt{warehouse-sim-1.0-SNAPSHOT-shaded.jar})
+        \item \texttt{exec-maven-plugin:3.3.0} (enables \texttt{mvn exec:java})
+    \end{itemize}
+    \item \textbf{JUnit 5 Jupiter (\texttt{5.10.2}):} Powers all 10 automated test suites (33 unit, integration, deadlock, genetic optimizer, and benchmark verification tests).
+    \item \textbf{IDEs \& Version Control:} Apache NetBeans IDE (primary course evaluation IDE), VS Code / IntelliJ IDEA, and Git + GitHub (\url{https://github.com/1Yosh1/oop}).
+    \item \textbf{Offline Analytics \& Reporting Tools:} Python (Matplotlib + NumPy) for generating empirical benchmark plots and crisp UML/Agile diagrams, paired with \LaTeX\ (\texttt{pdflatex}) for compiling this report. None of these offline documentation tools are required to build or run the Java simulator.
+\end{itemize}
+
+\subsection{Concurrency, Robustness, and Reliability Considerations}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Thread Isolation:} Background simulation ticks never touch Swing components directly; all UI refreshes funnel through \texttt{SwingUtilities.invokeLater()} gated by an \texttt{AtomicBoolean} coalescing latch.
+    \item \textbf{Defensive State Protection:} \texttt{Robot.getPath()} and \texttt{Robot.getTarget()} return freshly copied \texttt{Point} lists under intrinsic synchronization, preventing \texttt{ConcurrentModificationException} while the canvas paints active routes.
+    \item \textbf{Fail-Safe Error Boundaries:} Checked \texttt{InvalidScenarioException} and \texttt{IOException} propagate cleanly to \texttt{CustomizationPanel}, alerting the user via \texttt{JOptionPane} dialogs instead of terminating the JVM.
+\end{itemize}
+
+\subsection{Summary}
+Our technology stack deliberately maximizes engineering rigor while minimizing external fragility: pure Java~17, built-in Swing/Java2D, a single shaded Jackson JSON library, Maven~3.9, and JUnit~5. Every piece serves a clear architectural responsibility and runs out-of-the-box in NetBeans or from a single terminal command.

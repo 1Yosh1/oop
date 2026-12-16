@@ -1,0 +1,241 @@
+\section{Overview of Sprint Development}
+
+The engineering of the Autonomous Warehouse Discrete Event Simulator progressed across \textbf{six structured Agile Scrum sprints}, aligned directly with our repository commit milestones from initial Maven scaffolding through final OOP hardening and JUnit~5 verification. Every sprint focused on a cohesive vertical capability: (1) Core Domain Models \& Physics, (2) Pathfinding, Task Auction \& Deadlock Recovery, (3) Asynchronous Min-Heap DES Kernel, (4) Swing Mission Control UI \& 8-Brush Map Builder, (5) JSON/CSV Persistence \& Genetic Layout Optimizer, and (6) Full OOP Refactor, Multi-Typing/Generics \& JUnit~5 QA.
+
+For each sprint below, we document the full Scrum lifecycle: \textbf{Planning} (Sprint Goal, User Stories, Acceptance Criteria), \textbf{Implementation} (Sprint Backlog Board, Major Achievements, Challenges \& Impediments), \textbf{Testing} (Metrics \& Verification Method), \textbf{Review} (Deliverables), \textbf{Retrospective} (What Went Well / What to Improve), a dedicated \textbf{UML Activity Diagram}, and \textbf{Burn-Up / Burn-Down Charts}.
+
+% ==============================================================================
+\subsection{Sprint 1 (WHS-01 \& WHS-02) --- Core Domain Models \& Physics}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Establish the Maven Java~17 project foundation and build a strictly encapsulated domain model representing the warehouse grid, immutable coordinates, heterogeneous autonomous robot subclasses, polymorphic stations, and battery depletion physics.
+
+\paragraph{User Story 1: Encapsulated Heterogeneous Robot \& Station Hierarchy.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Implement \texttt{AbstractAgent}, \texttt{Robot} Subclasses, \texttt{Station} Hierarchy, and \texttt{Grid}
+    \item \textbf{As a} simulation architect, \textbf{I want} cleanly encapsulated agent and station hierarchies instantiated via \texttt{AgentFactory}, \textbf{so that} every physical floor entity enforces valid coordinates, capacity limits, and polymorphic hardware behavior.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \emph{Coordinates \& Grid:} Immutable Java~17 \texttt{record Position(int x, int y)} and \texttt{Grid} bounds checks prevent negative or out-of-range coordinates.
+        \item \emph{Robot Hierarchy:} Abstract \texttt{Robot extends AbstractAgent} specialized into \texttt{StandardRobot} (1.0 ticks/tile), \texttt{FastRobot} (0.5 ticks/tile), and \texttt{HeavyCarrierRobot} (1.5 ticks/tile).
+        \item \emph{Station Hierarchy:} Abstract \texttt{Station} specialized into \texttt{DockStation}, \texttt{ShelfStation}, and \texttt{ChargingStation}, each carrying its own \texttt{CapacityResource}.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: Payload-Aware Battery Physics and Depletion Faults.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Model Energy Drain, Recharging, and \texttt{BatteryDepletedException}
+    \item \textbf{As a} logistics analyst, \textbf{I want} robots to drain energy based on drivetrain class and carried package weight and transition cleanly to \texttt{CRASHED} if depleted, \textbf{so that} fleet battery policies can be stress-tested accurately.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item Active movement drains \texttt{baseMoveDrain + weight * weightDrainFactor} scaled by \texttt{drainMultiplier}.
+        \item Charging restores \texttt{getChargeRatePerTick()} per tick and auto-wakes to \texttt{RobotState.IDLE} at 100\%.
+        \item Battery reaching 0.0\% transitions state to \texttt{CRASHED} and throws \texttt{BatteryDepletedException}.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\paragraph{Sprint Backlog.}
+Build \texttt{warehouse-sim/pom.xml} and the complete \texttt{com.warehouse.model} package alongside initial unit verification tests.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint1_backlog.png}
+    \caption{Sprint 1 Completed Backlog Board (\texttt{WHS-101} through \texttt{WHS-106}).}
+    \label{fig:s1_backlog}
+\end{figure}
+
+\paragraph{Major Achievements.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Clean Maven Foundation:} Established Java~17 compilation and modular package roots under \texttt{com.warehouse.*}.
+    \item \textbf{Polymorphic Physics Template:} Implemented \texttt{Robot.tick()} as a Template Method delegating speed, charge rate, and drain curves to concrete subclasses.
+    \item \textbf{Behavioral \texttt{RobotState} Enum:} Encapsulated movement eligibility (\texttt{canMove()}), mission activity (\texttt{isActiveMission()}), and payload carrying (\texttt{isCarryingLoad()}) directly inside enum constants.
+\end{itemize}
+
+\paragraph{Challenges \& Impediments.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Calibrating Heavy vs.\ Fast Energy Trade-Offs:} Early coefficients made \texttt{FastRobot} dominate every order type. We tuned \texttt{HeavyCarrierRobot}'s weight drain factor and auction affinity so heavy packages genuinely favor heavy carriers.
+    \item \textbf{Thread-Safe Position Access:} Ensuring future UI repaints would never observe torn $(x, y)$ reads required synchronizing coordinate accessors and returning immutable \texttt{Position} snapshots.
+\end{itemize}
+
+\subsubsection{3. Testing}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Automated Suites:} \texttt{AppTest} and \texttt{PhysicsAndBatteryTest} (100\% passing on JDK~17 / Maven).
+    \item \textbf{Verification Method:} Verified battery drain under zero load vs.\ heavy payload ($25\,\text{kg}$), confirmed recharge wake-up at 100\%, and asserted \texttt{BatteryDepletedException} triggers \texttt{CRASHED} guard locking out subsequent moves.
+\end{itemize}
+
+\subsubsection{4. Review (Key Deliverables \& Metrics)}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Stories Completed:} 2 of 2 (100\% of Sprint~1 commitment; 6/6 backlog tasks done).
+    \item \textbf{Deliverables:} 17 core classes in \texttt{com.warehouse.model}, compiling Maven build, 0 test failures.
+\end{itemize}
+
+\subsubsection{5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{What Went Well:} Immutable \texttt{Position} records and \texttt{AgentFactory} kept object construction crisp and bug-free.
+    \item \textbf{What to Improve:} Lock down any remaining \texttt{protected} agent fields to \texttt{private} and prepare clean pathfinding interfaces for Sprint~2.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint1_activity.png}
+    \caption{Sprint 1 UML Activity Diagram --- Core Agent Tick, Battery Physics, and Exception Guard.}
+    \label{fig:s1_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 1 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint1_burn.png}
+    \caption{Sprint 1 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s1_burn}
+\end{figure}
+In Sprint~1, the burn-down curve stayed closely aligned with the ideal trajectory, with a brief mid-sprint plateau on Days~4--5 while calibrating heterogeneous energy curves before closing cleanly at zero remaining hours on Day~10.
+
+\clearpage
+% ==============================================================================
+\subsection{Sprint 2 (WHS-03, WHS-04 \& WHS-05) --- Pathfinding, Auction \& Deadlocks}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Deliver pluggable grid pathfinding strategies, polymorphic task auctioning, encapsulated stow/pick commands, and peer-to-peer collision yielding with automatic deadlock recovery.
+
+\paragraph{User Story 1: Pluggable Pathfinding and Task Assignment Strategies.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Implement Strategy-Pattern Routing and Order Auctioning
+    \item \textbf{As a} simulation operator, \textbf{I want} interchangeable pathfinding (A*, Highway One-Way A*, Greedy) and robot assignment strategies (Battery-Aware, Nearest, Round-Robin), \textbf{so that} I can benchmark congestion and energy trade-offs.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{AbstractGridPathfinder} encapsulates shared priority-queue traversal while subclasses override cost/priority hooks.
+        \item \texttt{HighwayStrategy.analyzeMap()} assigns alternating directional penalties to parallel warehouse aisles.
+        \item \texttt{TaskAssignmentStrategy.selectRobot()} picks the optimal idle robot using polymorphic \texttt{scoreRobot()}.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: P2P Collision Yielding and StuckMonitor Deadlock Recovery.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Resolve Head-On Aisle Conflicts and Prolonged Stalls
+    \item \textbf{As an} autonomous robot, \textbf{I want} to request a sidestep from blocking peers and replan around dynamic obstacles when stalled, \textbf{so that} dense fleets never freeze permanently.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{Robot.tryYieldTo()} moves a blocking peer onto a free adjacent empty tile when possible.
+        \item \texttt{StuckMonitor} detects wait counts exceeding threshold and triggers dynamic obstacle-aware replanning.
+        \item \texttt{DeadlockRecoveryTest} confirms zero permanent gridlocks in narrow corridors.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint2_backlog.png}
+    \caption{Sprint 2 Completed Backlog Board (\texttt{WHS-201} through \texttt{WHS-206}).}
+    \label{fig:s2_backlog}
+\end{figure}
+
+\paragraph{Major Achievements.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Template Method Pathfinding:} Consolidated duplicated A*/Greedy/Highway open-set logic into \texttt{AbstractGridPathfinder}.
+    \item \textbf{Command-Pattern Task Execution:} Encapsulated inbound stowing and outbound picking inside \texttt{StowTaskCommand} and \texttt{PickTaskCommand}.
+    \item \textbf{43.7\% Fewer Collisions:} Highway directional penalties dramatically reduced head-on aisle conflicts compared to greedy best-first routing.
+\end{itemize}
+
+\paragraph{Challenges \& Impediments.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Corridor Oscillation:} Two robots simultaneously sidestepping back onto each other's vacated tiles initially caused ping-pong loops; resolved by checking the approaching peer's forbidden coordinate inside \texttt{tryYieldTo()} and resetting wait timers on successful sidesteps.
+\end{itemize}
+
+\subsubsection{3. Testing, 4. Review \& 5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Testing:} \texttt{TaskAuctionTest} and \texttt{DeadlockRecoveryTest} verified specialist auction scoring, priority preemption, and 100\% narrow-corridor deadlock resolution.
+    \item \textbf{Review Deliverables:} 2/2 user stories completed (6/6 tasks), 3 pathfinders, 3 assigners, 2 commands, \texttt{TrafficManager}, \texttt{Dispatcher}, and \texttt{StuckMonitor}.
+    \item \textbf{Retrospective:} \emph{Went well:} Strategy and Command interfaces kept \texttt{WarehouseController} modular. \emph{To improve:} Replace synchronous global ticks with a true asynchronous DES Future Event List in Sprint~3.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint2_activity.png}
+    \caption{Sprint 2 UML Activity Diagram --- Task Auction, Pathfinding, P2P Yielding, and Stall Recovery.}
+    \label{fig:s2_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 2 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint2_burn.png}
+    \caption{Sprint 2 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s2_burn}
+\end{figure}
+Sprint~2 experienced a minor slowdown during Days~3--4 while debugging bidirectional corridor oscillation, followed by rapid acceleration once \texttt{tryYieldTo()} and \texttt{AbstractGridPathfinder} stabilized.
+
+\clearpage
+% ==============================================================================
+\subsection{Sprint 3 (WHS-06 \& WHS-07) --- Asynchronous Min-Heap DES Kernel}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Replace synchronous tick approximation with a deterministic, high-throughput Discrete Event Simulation kernel (\texttt{com.warehouse.des}) supporting irregular per-robot step timestamps and finite-capacity station wait queues.
+
+\paragraph{User Story 1: Deterministic Min-Heap Future Event List.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Build \texttt{SimulationEngine}, \texttt{SimContext}, and Polymorphic \texttt{SimEvent} Chains
+    \item \textbf{As a} simulation researcher, \textbf{I want} events executed in strict $(t, \text{seq})$ priority order, \textbf{so that} \texttt{FastRobot} ($0.5$), \texttt{StandardRobot} ($1.0$), and \texttt{HeavyCarrierRobot} ($1.5$) interleave accurately in continuous simulation time.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{SimulationEngine} implements \texttt{SimContext} and polls the earliest \texttt{SimEvent} from a \texttt{PriorityQueue}.
+        \item Ties at equal simulation timestamps break deterministically by monotonic insertion sequence number.
+        \item Five concrete events (\texttt{MoveEvent}, \texttt{DockServiceEvent}, \texttt{TaskCompleteEvent}, \texttt{ChargingCompletedEvent}, \texttt{OrderArrivalEvent}) extend \texttt{AbstractSimEvent}.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: Capacity-Gated Dock and Charging Station Queueing.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Enforce Finite Bay Concurrency with \texttt{CapacityResource} and \texttt{DockDispatcher}
+    \item \textbf{As a} warehouse architect, \textbf{I want} inbound/outbound docks and chargers to queue excess arrivals in FIFO order, \textbf{so that} dock saturation effects ($K_{\text{dock}} = 1 \dots 5$) emerge naturally.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{CapacityResource.acquire()} grants immediately while \texttt{inUse < capacity} and queues callbacks otherwise.
+        \item \texttt{DockDispatcher.registerStation(DockStation)} binds each dock's own \texttt{CapacityResource} directly.
+        \item \texttt{ChargingStation.requestAccess()} / \texttt{releaseAccess()} gates single-bay charger occupancy.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint3_backlog.png}
+    \caption{Sprint 3 Completed Backlog Board (\texttt{WHS-301} through \texttt{WHS-306}).}
+    \label{fig:s3_backlog}
+\end{figure}
+
+\paragraph{Major Achievements \& Challenges.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{High-Throughput Kernel:} Achieved $>92{,}000$ DES events/sec headless throughput on $90\times 70$ layouts.
+    \item \textbf{Challenge --- Duplicate Robot Scheduling:} Rapid state transitions initially risked scheduling two overlapping \texttt{MoveEvent} chains for the same robot; eliminated by tracking active IDs in \texttt{WarehouseController.scheduledRobots}.
+\end{itemize}
+
+\subsubsection{3. Testing, 4. Review \& 5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Testing:} \texttt{DiscreteEventSimulationTest} verified strict monotonic clock advancement, tie-breaking determinism, asynchronous speed ratios, and FIFO \texttt{CapacityResource} queueing under saturation.
+    \item \textbf{Review Deliverables:} Complete \texttt{com.warehouse.des} and \texttt{com.warehouse.des.events} packages (11 classes/interfaces), 100\% passing tests.
+    \item \textbf{Retrospective:} \emph{Went well:} Domain-agnostic \texttt{SimContext} kept the DES kernel reusable and easy to unit-test. \emph{To improve:} Build a visual Swing Mission Control studio in Sprint~4 so live DES metrics and robot trails can be inspected interactively.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint3_activity.png}
+    \caption{Sprint 3 UML Activity Diagram --- Min-Heap Event Polling, Capacity Queueing, and Follow-Up Scheduling.}
+    \label{fig:s3_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 3 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint3_burn.png}
+    \caption{Sprint 3 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s3_burn}
+\end{figure}
+Sprint~3 was our highest-effort architectural sprint (50 planned hours). After careful interface design on Days~1--3, implementation of the five concrete \texttt{SimEvent} classes accelerated through Days~5--9, finishing cleanly on schedule.

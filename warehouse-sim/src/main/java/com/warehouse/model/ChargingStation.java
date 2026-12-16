@@ -18,4 +18,14 @@ public class ChargingStation extends Station {
     public TileType getTileType() {
         return TileType.CHARGING_STATION;
     }
+
+    /**
+     * Estimates ticks required to restore any {@link Rechargeable} unit to 100% battery.
+     */
+    public double estimateRechargeTicks(Rechargeable unit) {
+        if (unit == null) return 0.0;
+        double deficit = Math.max(0.0, 100.0 - unit.getBatteryLevel());
+        double rate = Math.max(0.1, unit.getChargeRatePerTick());
+        return deficit / rate;
+    }
 }

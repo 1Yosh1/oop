@@ -1,0 +1,217 @@
+\clearpage
+% ==============================================================================
+\subsection{Module 3: Pathfinding, Dispatch \& Traffic Control (\texttt{com.warehouse.simulation})}
+
+\subsubsection{Introduction}
+Module~3 houses the operational intelligence of the warehouse: floor coordination (\texttt{WarehouseController}), pluggable graph routing (\texttt{AbstractGridPathfinder} and its three concrete strategies), polymorphic task auctioning (\texttt{TaskAssignmentStrategy} and its three assigners), encapsulated order commands (\texttt{PickTaskCommand}, \texttt{StowTaskCommand}), and collision/stall resolution (\texttt{TrafficManager}, \texttt{StuckMonitor}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_mod3_sim_class.png}
+    \caption{Module 3 UML Class Diagram --- Strategy, Template Method, and Command Patterns in \texttt{com.warehouse.simulation}.}
+    \label{fig:ch11_mod3_uml}
+\end{figure}
+
+\subsubsection{Files Involved}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{\texttt{WarehouseController.java}:} Central application coordinator composing \texttt{Grid}, \texttt{EntityRegistry<Robot>}, \texttt{SimulationEngine}, \texttt{DockDispatcher}, and all strategy instances.
+    \item \textbf{\texttt{PathfindingStrategy.java} \& \texttt{AbstractGridPathfinder.java}:} Strategy contract and Template Method base class implementing shared open/closed-set search.
+    \item \textbf{\texttt{AStarStrategy.java}, \texttt{HighwayStrategy.java}, \texttt{GreedyPathStrategy.java}:} Concrete pathfinders specializing edge cost and heuristic priority.
+    \item \textbf{\texttt{TaskAssignmentStrategy.java}, \texttt{BatteryAwareAssigner.java}, \texttt{NearestRobotAssigner.java}, \texttt{RoundRobinAssigner.java}:} Polymorphic robot auctioning strategies with a shared \texttt{default selectRobot()} method.
+    \item \textbf{\texttt{TaskCommand.java}, \texttt{PickTaskCommand.java}, \texttt{StowTaskCommand.java}:} Command pattern encapsulating shelf/dock order mutations.
+    \item \textbf{\texttt{TrafficManager.java}, \texttt{Dispatcher.java}, \texttt{StuckMonitor.java}:} Movement arbitration, charging routing, and deadlock recovery.
+\end{enumerate}
+
+\subsubsection{Information Hiding and Encapsulation}
+\texttt{WarehouseController} keeps every internal collection---\texttt{robots}, \texttt{robotRegistry}, \texttt{stations}, \texttt{shelfInventory}, \texttt{inboundQueue}, \texttt{outboundQueue}---strictly \texttt{private} and exposes unmodifiable views (\texttt{Collections.unmodifiableList}, \texttt{Collections.unmodifiableMap}) so external UI panels or tests can inspect state without breaking invariants.
+
+\subsubsection{Inheritance and Template Method Reuse}
+Rather than duplicating open-set priority-queue traversal across three separate pathfinder files, \texttt{AbstractGridPathfinder} implements the invariant search skeleton once and delegates cost and priority calculation to protected subclass hooks:
+\begin{lstlisting}
+public abstract class AbstractGridPathfinder implements PathfindingStrategy {
+    protected double heuristic(Point a, Point b) {
+        return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    }
+
+    protected abstract double edgeCost(Grid grid, Point from, Point to);
+    protected abstract double priority(double gScore, double hScore);
+
+    @Override
+    public List<Point> findPath(Grid grid, Point start, Point goal, Set<Point> dynamicObstacles) {
+        // Shared A* / Best-First open-set traversal using edgeCost() and priority()
+        ...
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} \texttt{AStarStrategy} returns $g + h$, \texttt{GreedyPathStrategy} returns $h$ alone, and \texttt{HighwayStrategy} adds a directional lane penalty inside \texttt{edgeCost()}---achieving maximum code reuse with minimal subclass surface area.
+
+\subsubsection{Abstraction and Inclusion Polymorphism (Zero \texttt{instanceof})}
+\texttt{TaskAssignmentStrategy} defines a clean \texttt{default selectRobot()} method backed by polymorphic \texttt{scoreRobot()}. Inside \texttt{BatteryAwareAssigner}, specialist payload affinity is queried directly from the \texttt{Robot} supertype with zero \texttt{instanceof} checks:
+\begin{lstlisting}
+public interface TaskAssignmentStrategy {
+    double scoreRobot(Robot r, Order order, Point targetLocation);
+
+    default Robot selectRobot(Order order, List<Robot> candidates, Point target) {
+        Robot best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (Robot r : candidates) {
+            if (r == null || !r.isIdle() || r.getState() == RobotState.CRASHED) continue;
+            double score = scoreRobot(r, order, target);
+            if (score < bestScore) {
+                bestScore = score;
+                best = r;
+            }
+        }
+        return best;
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}
+@Override
+public double scoreRobot(Robot r, Order order, Point targetLocation) {
+    double dist = Math.abs(r.getX() - targetLocation.x) + Math.abs(r.getY() - targetLocation.y);
+    double batteryPenalty = (100.0 - r.getBatteryLevel()) * 0.6;
+    double affinity = r.getTaskAffinity(order.getPackage()); // Pure dynamic dispatch!
+    return (dist + batteryPenalty) * affinity;
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Adding a fourth robot tier immediately participates in optimal task auctions without touching \texttt{BatteryAwareAssigner} or \texttt{Dispatcher}.
+
+\subsubsection{Composition and Command Encapsulation}
+\texttt{WarehouseController} composes \texttt{TrafficManager}, \texttt{Dispatcher}, \texttt{SimulationEngine}, \texttt{DockDispatcher}, and \texttt{EntityRegistry<Robot>}. Upon reaching a target shelf, \texttt{StowTaskCommand} and \texttt{PickTaskCommand} execute cleanly via polymorphic \texttt{Station.acceptStow()} and \texttt{Station.dispensePick()}.
+
+\clearpage
+% ==============================================================================
+\subsection{Module 4: Mission Control UI, Concurrency \& Persistence (\texttt{com.warehouse.ui}, \texttt{io})}
+
+\subsubsection{Introduction}
+Module~4 connects the headless simulation kernel to human operators and the local filesystem. It renders the real-time 2D floor, manages multi-threaded synchronization between the background DES loop and Swing's Event Dispatch Thread, validates JSON scenario schemas, and exports locale-safe CSV telemetry.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_mod4_ui_io_class.png}
+    \caption{Module 4 UML Class Diagram --- Swing Observer UI, Multithreading, and Checked/Unchecked Exception Hierarchy.}
+    \label{fig:ch11_mod4_uml}
+\end{figure}
+
+\subsubsection{Files Involved}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{\texttt{MainWindow.java}:} Top-level Swing \texttt{JFrame} implementing \texttt{PropertyChangeListener}, hosting the background \texttt{SimulationEngine-Thread} and 5 UI tabs.
+    \item \textbf{\texttt{WarehousePanel.java}:} High-FPS Java2D floor canvas rendering grid tiles, robots (via polymorphic \texttt{getAccentColorRgb()}), battery gauges, active paths, and congestion heatmaps.
+    \item \textbf{\texttt{HeaderPanel.java}, \texttt{SidebarPanel.java}, \texttt{StatsPanel.java}, \texttt{FleetTablePanel.java}, \texttt{MetricsPanel.java}, \texttt{CustomizationPanel.java}:} Specialized composable UI panels.
+    \item \textbf{\texttt{ScenarioLoader.java}, \texttt{ScenarioWriter.java}, \texttt{InvalidScenarioException.java}:} Jackson JSON persistence layer with checked exception contracts.
+    \item \textbf{\texttt{MetricsCollector.java}:} Time-series KPI tracker exporting \texttt{Locale.US} RFC-4180 CSV files.
+\end{enumerate}
+
+\subsubsection{Inheritance, Subtyping, and Composition}
+\texttt{MainWindow} inherits native OS windowing from \texttt{javax.swing.JFrame}, implements \texttt{java.beans.PropertyChangeListener} (Observer subtyping), and composes all six sub-panels into a clean \texttt{BorderLayout} / \texttt{JTabbedPane} studio:
+\begin{lstlisting}
+public class MainWindow extends JFrame implements PropertyChangeListener {
+    private final WarehouseController controller;
+    private final WarehousePanel gridView;
+    private final SidebarPanel sidebarPanel;
+    private final StatsPanel statsPanel;
+    private final FleetTablePanel fleetTablePanel;
+    private final CustomizationPanel customizationPanel;
+    private volatile int simulationSpeed = 10;
+    private final AtomicBoolean updatePending = new AtomicBoolean(false);
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Extending \texttt{JFrame} reuses cross-platform window management, while implementing \texttt{PropertyChangeListener} lets \texttt{WarehouseController} notify \texttt{MainWindow} without holding any compile-time reference to Swing classes.
+
+\subsubsection{Multithreading (Background DES Thread + Volatile Controls + EDT Coalescing)}
+Running continuous DES ticks on Swing's Event Dispatch Thread would freeze buttons, sliders, and mouse panning. We therefore execute three coordinated concurrency safeguards:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Dedicated Daemon Thread (\texttt{SimulationEngine-Thread}):} Advances \texttt{controller.tick()} asynchronously off the EDT.
+    \item \textbf{Lock-Free Speed Visibility (\texttt{volatile int simulationSpeed}):} Updated strictly from the Swing slider listener on the EDT and read safely without locks by the background loop.
+    \item \textbf{EDT Repaint Coalescing (\texttt{AtomicBoolean} + \texttt{SwingUtilities.invokeLater}):} Ensures at most one UI refresh task sits in the EDT queue at any instant:
+\end{enumerate}
+\begin{lstlisting}
+@Override
+public void propertyChange(PropertyChangeEvent evt) {
+    if ("modelUpdate".equals(evt.getPropertyName())) {
+        if (updatePending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    List<Robot> robots = controller.getRobots();
+                    gridView.recordVisits(robots);
+                    gridView.repaint();
+                    sidebarPanel.updateTelemetry(...);
+                    fleetTablePanel.updateFleet(robots, controller.getRobotAssignments());
+                } finally {
+                    updatePending.set(false);
+                }
+            });
+        }
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Without \texttt{AtomicBoolean} coalescing, a fast simulation generating 100+ updates per second floods the EDT event queue and lags user clicks. Coalescing keeps the interface crisp at any speed multiplier.
+
+\subsubsection{Exception Handling (Checked \texttt{InvalidScenarioException} \& \texttt{IOException} Dialogs)}
+Recoverable filesystem and JSON parsing faults use explicit \textbf{checked exceptions} so callers must handle them gracefully rather than crashing the simulator:
+\begin{lstlisting}
+public class InvalidScenarioException extends Exception {
+    public InvalidScenarioException(String message) { super(message); }
+    public InvalidScenarioException(String message, Throwable cause) { super(message, cause); }
+}
+\end{lstlisting}
+Inside \texttt{CustomizationPanel.java}, both \texttt{InvalidScenarioException} and \texttt{IOException} are caught cleanly to alert the user:
+\begin{lstlisting}
+try {
+    ScenarioWriter.saveScenario(controller.getGrid(), controller.getRobots(), target.getAbsolutePath());
+    JOptionPane.showMessageDialog(this, "Scenario saved successfully.", "Saved", JOptionPane.INFORMATION_MESSAGE);
+} catch (IOException ex) {
+    JOptionPane.showMessageDialog(this,
+            "Failed to save scenario: " + ex.getMessage(),
+            "Save Error", JOptionPane.ERROR_MESSAGE);
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Users frequently select read-only paths or malformed JSON files. Enforcing checked exceptions at compile time guarantees graceful dialog recovery and preserves simulation state.
+
+\clearpage
+% ==============================================================================
+\subsection{Module 5: Genetic Optimizer \& Automated QA (\texttt{com.warehouse.optimizer}, \texttt{test})}
+
+\subsubsection{Introduction}
+Module~5 demonstrates how cleanly our decoupled headless architecture supports evolutionary layout optimization and automated JUnit~5 regression testing without a single line of Swing UI overhead.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_mod5_optimizer_class.png}
+    \caption{Module 5 UML Class Diagram --- Genetic Layout Optimizer, Procedural Generator, and JUnit 5 QA Suites.}
+    \label{fig:ch11_mod5_uml}
+\end{figure}
+
+\subsubsection{Files Involved}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{\texttt{OptimizerRunner.java}:} CLI entry point invoked via \texttt{--optimize} flag.
+    \item \textbf{\texttt{GeneticOptimizer.java}:} Evolutionary loop implementing tournament selection, single-point crossover, mutation, and elitism.
+    \item \textbf{\texttt{LayoutChromosome.java}:} Encapsulated candidate warehouse layout implementing \texttt{Comparable<LayoutChromosome>} and evaluating fitness cleanly via \texttt{WarehouseController.initializeCustomLayout()}.
+    \item \textbf{\texttt{ProceduralLayoutGenerator.java}:} Parametric floor builder generating navigable warehouse topologies up to $90 \times 70$.
+    \item \textbf{10 JUnit 5 Test Suites (\texttt{src/test/java/com/warehouse/*Test.java}):} 33 automated tests verifying physics, DES, multi-typing, generics, deadlocks, customization, GA evolution, and empirical benchmarks.
+\end{enumerate}
+
+\subsubsection{Subtyping via \texttt{Comparable<T>} and Reflection-Free Composition}
+\texttt{LayoutChromosome} implements \texttt{Comparable<LayoutChromosome>} so Java's \texttt{Collections.sort()} ranks candidate floor plans automatically by evaluated simulation fitness, instantiating an isolated \texttt{WarehouseController} without any reflection hacks:
+\begin{lstlisting}
+public class LayoutChromosome implements Comparable<LayoutChromosome> {
+    private final boolean[][] shelfGenes;
+    private double fitnessScore = Double.MAX_VALUE;
+
+    public double evaluateFitness(int robotCount, int ticks) {
+        WarehouseController wc = new WarehouseController(width, height);
+        applyGenesToGrid(wc.getGrid());
+        wc.initializeCustomLayout(robotCount); // Clean public API, zero reflection!
+        for (int t = 0; t < ticks; t++) wc.tick();
+        this.fitnessScore = computeFitness(wc);
+        return this.fitnessScore;
+    }
+
+    @Override
+    public int compareTo(LayoutChromosome other) {
+        return Double.compare(this.fitnessScore, other.fitnessScore);
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Implementing \texttt{Comparable<LayoutChromosome>} integrates seamlessly with Java's generic sorting algorithms, while calling the clean public \texttt{initializeCustomLayout()} API guarantees strict encapsulation even during headless evolutionary search.

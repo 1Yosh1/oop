@@ -1,0 +1,318 @@
+\section{OOP Concepts Used}
+
+\subsection{Introduction}
+Object-Oriented Programming (OOP) is the structural backbone of the Autonomous Warehouse Discrete Event Simulator. Across 7 functional Java packages and 69 production classes, every domain agent, interactive station, discrete event, routing heuristic, UI panel, and persistence stream is modeled as a cohesive, strictly encapsulated object. Applying OOP principles systematically improved code readability, eliminated runtime \texttt{instanceof} branching and reflection hacks, guaranteed thread safety between the background DES engine and Swing EDT, and enabled effortless extension of robot hardware tiers and routing strategies.
+
+\subsection{Core OOP Concepts Applied in This Project}
+
+\subsubsection{Information Hiding}
+Information hiding protects a class's internal representation by concealing attributes from direct external mutation. Across our codebase we enforce three explicit rules:
+\begin{enumerate}[leftmargin=1.4em]
+    \item All fields are declared \texttt{private} (zero \texttt{public} or \texttt{protected} mutable fields in domain models).
+    \item Every attribute is deliberately classified as either instance-level or class-level (\texttt{static}).
+    \item Immutable attributes (such as agent IDs, coordinates inside \texttt{Position}, and station resources) are marked \texttt{final}.
+\end{enumerate}
+
+\subsubsection{Encapsulation}
+Encapsulation bundles private state (data) together with the validated domain behavior (methods) that operates on it. Rather than exposing raw setters that allow invalid coordinates or negative batteries, our classes expose meaningful operations such as \texttt{drainBattery()}, \texttt{tryYieldTo()}, \texttt{acceptStow()}, and \texttt{acquire()}.
+
+\subsubsection{Abstraction}
+Abstraction separates \emph{what} a component promises from \emph{how} it executes internally. We apply both \textbf{abstract-class abstraction} (\texttt{AbstractAgent}, \texttt{Robot}, \texttt{Station}, \texttt{AbstractSimEvent}, \texttt{AbstractGridPathfinder}) and \textbf{pure interface abstraction} (\texttt{Movable}, \texttt{Rechargeable}, \texttt{SimContext}, \texttt{SimEvent}, \texttt{PathfindingStrategy}, \texttt{TaskAssignmentStrategy}, \texttt{TaskCommand}).
+
+\subsubsection{Inheritance}
+Inheritance enables a subclass to reuse verified fields and template methods defined by its superclass while specializing only the differing hooks (\texttt{FastRobot extends Robot extends AbstractAgent}; \texttt{HighwayStrategy extends AbstractGridPathfinder}; \texttt{MainWindow extends JFrame}).
+
+\subsubsection{Composition}
+Composition builds complex aggregate behavior through \emph{"has-a"} ownership of independent objects (\texttt{WarehouseController} composes \texttt{Grid}, \texttt{EntityRegistry<Robot>}, \texttt{SimulationEngine}, and \texttt{DockDispatcher}; \texttt{Station} composes \texttt{CapacityResource}).
+
+\subsubsection{Subtyping and Multi-Typing}
+Subtyping allows any subclass or interface implementation to be substituted uniformly wherever its supertype is expected (Liskov Substitutability). \textbf{Multi-typing} occurs when a single class implements multiple focused interfaces (\texttt{Robot implements Movable, Rechargeable}), allowing the same object to be viewed under different behavioral contracts depending on context.
+
+\subsubsection{Polymorphism (All Three Classical Forms)}
+Our codebase explicitly implements all three forms of polymorphism:
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Inclusion Polymorphism (Method Overriding \& Dynamic Dispatch):} Invoking a method through a superclass or interface reference dispatches dynamically at runtime to the concrete object's override.
+    \item \textbf{Ad-Hoc Polymorphism (Method Overloading):} Defining multiple methods with the same name and distinct parameter lists (\texttt{moveTo(Position)} vs.\ \texttt{moveTo(int, int)}; \texttt{recharge()} vs.\ \texttt{recharge(double)}), resolved at compile time.
+    \item \textbf{Parametric Polymorphism (Custom Generics):} Parameterizing classes and methods over bounded type variables (\texttt{EntityRegistry<T extends AbstractAgent>} and \texttt{<S extends T> List<S> findByType(Class<S>)}).
+\end{itemize}
+
+\subsubsection{Modularity, Hierarchy, and Reuse}
+Cohesive 7-package decomposition (\emph{Modularity}), clean multi-level taxonomies (\emph{Hierarchy}), and shared template superclasses plus default interface methods (\emph{Reuse}) prevent duplication across all 69 classes.
+
+\subsubsection{Multithreading and Exception Handling}
+Dedicated background DES execution synchronized safely with Swing's Event Dispatch Thread (\emph{Multithreading}) and a disciplined split between unchecked domain exceptions (\texttt{WarehouseException}) and checked I/O exceptions (\texttt{InvalidScenarioException}, \texttt{IOException}) keep the application responsive and fault-tolerant.
+
+In the five module deep-dives that follow, we illustrate every concept directly using verbatim Java code from our repository, accompanied by \textbf{How we implemented it} and \textbf{Why it is needed here}.
+
+\clearpage
+% ==============================================================================
+\subsection{Module 1: Core Autonomous Agents \& Stations (\texttt{com.warehouse.model})}
+
+\subsubsection{Introduction}
+Module~1 models the physical entities and invariants of the autonomous fulfillment center: mobile robots (\texttt{StandardRobot}, \texttt{FastRobot}, \texttt{HeavyCarrierRobot}), stationary interactive facilities (\texttt{DockStation}, \texttt{ShelfStation}, \texttt{ChargingStation}), immutable grid coordinates (\texttt{Position}), behavioral robot states (\texttt{RobotState}), and our bounded generic entity index (\texttt{EntityRegistry<T>}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_mod1_model_class.png}
+    \caption{Module 1 UML Class Diagram --- Autonomous Agents, Multi-Typing Interfaces, Stations, and \texttt{EntityRegistry<T>}.}
+    \label{fig:ch11_mod1_uml}
+\end{figure}
+
+\subsubsection{Files Involved}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{\texttt{AbstractAgent.java}:} Abstract root for mobile agents enforcing private \texttt{final String id}, synchronized coordinates, and overloaded \texttt{moveTo()} methods.
+    \item \textbf{\texttt{Movable.java} \& \texttt{Rechargeable.java}:} Focused capability interfaces enabling interface-based multi-typing on \texttt{Robot}.
+    \item \textbf{\texttt{Robot.java}:} Abstract Template Method robot engine managing battery physics, defensive path copies, P2P \texttt{tryYieldTo()}, and \texttt{interactWithStation()}.
+    \item \textbf{\texttt{StandardRobot.java}, \texttt{FastRobot.java}, \texttt{HeavyCarrierRobot.java}:} Concrete hardware tiers specializing drivetrain speed, energy curve, auction affinity, and UI accent color.
+    \item \textbf{\texttt{Station.java}, \texttt{DockStation.java}, \texttt{ShelfStation.java}, \texttt{ChargingStation.java}:} Abstract station hierarchy composing \texttt{CapacityResource} for bay concurrency gating.
+    \item \textbf{\texttt{EntityRegistry.java}:} Custom bounded generic container (\texttt{<T extends AbstractAgent>}) supporting $O(1)$ ID lookup and generic subtype projection.
+    \item \textbf{\texttt{WarehouseException.java}, \texttt{BatteryDepletedException.java}, \texttt{GridCollisionException.java}:} Domain runtime exception hierarchy.
+\end{enumerate}
+
+\subsubsection{Information Hiding}
+In \texttt{AbstractAgent.java}, all identity and coordinate fields are declared strictly \texttt{private}, and \texttt{id} is marked \texttt{final} so an agent's identity can never mutate after construction:
+\begin{lstlisting}
+public abstract class AbstractAgent {
+    private final String id;
+    private int x;
+    private int y;
+
+    protected AbstractAgent(String id, int x, int y) {
+        this.id = Objects.requireNonNull(id, "Agent id must not be null");
+        this.x = Math.max(0, x);
+        this.y = Math.max(0, y);
+    }
+
+    public String getId() { return id; }
+    public synchronized int getX() { return x; }
+    public synchronized int getY() { return y; }
+    public synchronized Position getPosition() { return new Position(x, y); }
+}
+\end{lstlisting}
+\paragraph{How we implemented it:} Marked every field \texttt{private}, made \texttt{id} \texttt{final}, and exposed coordinates only through validated \texttt{synchronized} accessors returning immutable \texttt{Position} records.
+\paragraph{Why it is needed here:} Both the background DES thread and the Swing UI repaint thread read robot coordinates concurrently. Hiding raw coordinates behind synchronized validated methods eliminates negative-coordinate bugs and torn $(x, y)$ reads.
+
+\subsubsection{Encapsulation}
+In \texttt{Robot.java}, private navigation queues, battery charge, load, and behavioral state are bundled tightly with validated state-transition methods and direct peer-to-peer collision negotiation (\texttt{tryYieldTo()}):
+\begin{lstlisting}
+public synchronized boolean tryYieldTo(Robot approaching, Grid grid, Predicate<Point> isOccupied) {
+    if (approaching == null || approaching == this || !state.canMove() || grid == null) {
+        return false;
+    }
+    int forbiddenX = approaching.getX();
+    int forbiddenY = approaching.getY();
+    int[] dx = {0, 0, 1, -1};
+    int[] dy = {1, -1, 0, 0};
+    for (int i = 0; i < 4; i++) {
+        int nx = getX() + dx[i];
+        int ny = getY() + dy[i];
+        if (!grid.isValid(nx, ny)) continue;
+        if (nx == forbiddenX && ny == forbiddenY) continue;
+        if (grid.getTile(nx, ny) != TileType.EMPTY) continue;
+        Point candidate = new Point(nx, ny);
+        if (!isOccupied.test(candidate)) {
+            setCoordinates(nx, ny);
+            this.path.clear();
+            this.waitTime = 0;
+            return true;
+        }
+    }
+    return false;
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Rather than letting external controllers forcibly rewrite a robot's coordinates, \texttt{Robot} encapsulates its own sidestep rules, clearing its stale path and wait timer atomically.
+
+\subsubsection{Inheritance and Abstraction}
+\texttt{Robot} extends \texttt{AbstractAgent} and defines a Template Method \texttt{tick()} delegating hardware-specific parameters to abstract hooks implemented by \texttt{StandardRobot}, \texttt{FastRobot}, and \texttt{HeavyCarrierRobot}:
+\begin{lstlisting}
+public abstract class Robot extends AbstractAgent implements Movable, Rechargeable {
+    @Override
+    public synchronized void tick(Grid grid, List<? extends AbstractAgent> others) {
+        if (state == RobotState.CRASHED) return;
+        if (state == RobotState.CHARGING) {
+            recharge();
+        } else {
+            double drain = getCurrentDrainPerTick();
+            if (drain > 0.0) drainBattery(drain);
+        }
+    }
+
+    public abstract double getChargeRatePerTick();
+    protected abstract double getBaseMoveDrain();
+    protected abstract double getWeightDrainFactor();
+    public abstract double getStepDuration();
+    public abstract String getTypeLabel();
+}
+\end{lstlisting}
+\begin{lstlisting}
+public class HeavyCarrierRobot extends Robot {
+    public HeavyCarrierRobot(String id, int x, int y) { super(id, x, y); }
+    @Override public double getChargeRatePerTick() { return 8.0; }
+    @Override protected double getBaseMoveDrain() { return 0.12; }
+    @Override protected double getWeightDrainFactor() { return 0.008; }
+    @Override public double getStepDuration() { return 1.5; }
+    @Override public String getTypeLabel() { return "Heavy"; }
+    @Override public double getTaskAffinity(Package pkg) {
+        return (pkg != null && pkg.getWeight() >= 12.0) ? 0.72 : 1.15;
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} All three robot tiers reuse 280+ lines of synchronized navigation, charging, and state-machine logic without duplication while varying only their physical drivetrain constants.
+
+\subsubsection{Subtyping (Multi-Typing via Interfaces)}
+A single \texttt{Robot} instance implements \textbf{two distinct capability interfaces}---\texttt{Movable} and \texttt{Rechargeable}---allowing it to be treated polymorphically as two completely separate behavioral types depending on context:
+\begin{lstlisting}
+public interface Movable {
+    int getX();
+    int getY();
+    Position getPosition();
+    void moveTo(Position pos);
+    void moveTo(int x, int y);
+    double getStepDuration();
+}
+
+public interface Rechargeable {
+    double getBatteryLevel();
+    double getChargeRatePerTick();
+    boolean isCharging();
+    void recharge();
+    void recharge(double amount);
+    boolean needsRecharge(double thresholdPercent);
+}
+\end{lstlisting}
+Inside \texttt{ChargingStation.java}, charging estimates depend strictly on the \texttt{Rechargeable} interface rather than concrete \texttt{Robot} classes:
+\begin{lstlisting}
+public double estimateRechargeTicks(Rechargeable unit) {
+    if (unit == null) return 0.0;
+    double deficit = Math.max(0.0, 100.0 - unit.getBatteryLevel());
+    double rate = Math.max(0.1, unit.getChargeRatePerTick());
+    return deficit / rate;
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Multi-typing decouples locomotion utilities (\texttt{Movable}) from energy management stations (\texttt{Rechargeable}). If a future battery-powered stationary lift or drone is added, \texttt{ChargingStation} immediately supports it with zero code changes.
+
+\subsubsection{Polymorphism (Inclusion, Ad-Hoc Overloading, and Parametric Generics)}
+Module~1 showcases all three classical forms of polymorphism in active production code:
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Inclusion Polymorphism (Method Overriding):} \texttt{BatteryAwareAssigner} calls \texttt{r.getTaskAffinity(order.getPackage())} and \texttt{WarehousePanel} calls \texttt{r.getAccentColorRgb()}---JVM dynamic dispatch invokes the exact subclass implementation with zero \texttt{instanceof} checks.
+    \item \textbf{Ad-Hoc Polymorphism (Method Overloading):} Both \texttt{AbstractAgent} (\texttt{moveTo(Position)} vs.\ \texttt{moveTo(int, int)}) and \texttt{Robot} (\texttt{recharge()} vs.\ \texttt{recharge(double amount)}) overload method names for compile-time resolution:
+\end{itemize}
+\begin{lstlisting}
+@Override
+public synchronized void recharge() {
+    recharge(getChargeRatePerTick());
+}
+
+@Override
+public synchronized void recharge(double amount) {
+    if (state == RobotState.CRASHED || amount <= 0.0) return;
+    battery = Math.min(100.0, battery + amount);
+    if (battery >= 100.0 && state == RobotState.CHARGING) {
+        state = RobotState.IDLE;
+    }
+}
+\end{lstlisting}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Parametric Polymorphism (Custom Generics):} \texttt{EntityRegistry<T extends AbstractAgent>} provides type-safe $O(1)$ lookup, predicate filtering, and generic subtype projection without raw casts:
+\end{itemize}
+\begin{lstlisting}
+public class EntityRegistry<T extends AbstractAgent> {
+    private final Map<String, T> byId = new LinkedHashMap<>();
+
+    public synchronized void register(T entity) {
+        Objects.requireNonNull(entity, "Entity must not be null");
+        byId.put(entity.getId(), entity);
+    }
+
+    public synchronized <S extends T> List<S> findByType(Class<S> subtype) {
+        Objects.requireNonNull(subtype, "Subtype class must not be null");
+        List<S> result = new ArrayList<>();
+        for (T entity : byId.values()) {
+            if (subtype.isInstance(entity)) {
+                result.add(subtype.cast(entity));
+            }
+        }
+        return Collections.unmodifiableList(result);
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} \texttt{WarehouseController} composes an \texttt{EntityRegistry<Robot>} so any controller method or unit test can retrieve \texttt{findById("R1")} in $O(1)$ time or project \texttt{findByType(FastRobot.class)} with full compile-time type safety.
+
+\subsubsection{Composition and Exception Handling}
+\texttt{Station} composes a \texttt{private final CapacityResource} to govern bay concurrency, and \texttt{Robot.drainBattery()} throws \texttt{BatteryDepletedException extends WarehouseException} whenever energy reaches 0\%, locking the unit into \texttt{RobotState.CRASHED}.
+
+\clearpage
+% ==============================================================================
+\subsection{Module 2: Discrete Event Simulation Engine (\texttt{com.warehouse.des})}
+
+\subsubsection{Introduction}
+Module~2 implements our domain-agnostic, deterministic Discrete Event Simulation kernel. Rather than ticking every entity at fixed coarse intervals, it maintains a binary min-heap Future Event List ordered by continuous simulation timestamp and sequence tie-breaker, enabling fast, exact execution of asynchronous robot movements, dock services, and charging completions.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_mod2_des_class.png}
+    \caption{Module 2 UML Class Diagram --- \texttt{SimulationEngine}, \texttt{SimEvent} Hierarchy, \texttt{CapacityResource}, and \texttt{DockDispatcher}.}
+    \label{fig:ch11_mod2_uml}
+\end{figure}
+
+\subsubsection{Files Involved}
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{\texttt{SimContext.java}:} Minimal scheduling interface exposing \texttt{now()}, \texttt{schedule(SimEvent)}, and \texttt{scheduleAfter(double, Consumer<SimContext>)}.
+    \item \textbf{\texttt{SimulationEngine.java}:} Min-heap FEL executor implementing \texttt{SimContext}.
+    \item \textbf{\texttt{SimEvent.java} \& \texttt{AbstractSimEvent.java}:} Event contract and base class enforcing deterministic $(t, \text{seq})$ ordering via \texttt{Comparable<SimEvent>}.
+    \item \textbf{\texttt{MoveEvent.java}, \texttt{DockServiceEvent.java}, \texttt{TaskCompleteEvent.java}, \texttt{ChargingCompletedEvent.java}, \texttt{OrderArrivalEvent.java}:} Five concrete domain events in \texttt{com.warehouse.des.events}.
+    \item \textbf{\texttt{CapacityResource.java} \& \texttt{DockDispatcher.java}:} Reusable finite-capacity FIFO wait-queue primitive and dock service broker.
+\end{enumerate}
+
+\subsubsection{Information Hiding and Encapsulation}
+In \texttt{CapacityResource.java}, capacity limits, active occupancy count, and waiting callbacks are strictly \texttt{private}, ensuring no caller can leak or over-allocate a dock or charging bay:
+\begin{lstlisting}
+public class CapacityResource {
+    private final String resourceName;
+    private int capacity;
+    private int inUse = 0;
+    private final Queue<PendingRequest> waitQueue = new ArrayDeque<>();
+
+    public void acquire(String requesterId, SimContext ctx, Consumer<SimContext> onGranted) {
+        if (inUse < capacity) {
+            inUse++;
+            onGranted.accept(ctx);
+        } else {
+            waitQueue.offer(new PendingRequest(requesterId, onGranted));
+        }
+    }
+
+    public void release(String requesterId, SimContext ctx) {
+        if (inUse > 0) inUse--;
+        while (inUse < capacity && !waitQueue.isEmpty()) {
+            PendingRequest next = waitQueue.poll();
+            inUse++;
+            next.onGranted().accept(ctx);
+        }
+    }
+}
+\end{lstlisting}
+\paragraph{Why it is needed here:} Centralizing FIFO admission and wake-up inside \texttt{CapacityResource} guarantees that releasing a dock bay immediately grants access to the longest-waiting robot without race conditions or starvation.
+
+\subsubsection{Abstraction, Inheritance, Composition, and Inclusion Polymorphism}
+\texttt{SimulationEngine} composes a \texttt{private final PriorityQueue<SimEvent>}, while every concrete event inherits deterministic timestamp ordering from \texttt{AbstractSimEvent} and overrides \texttt{execute(SimContext)}:
+\begin{lstlisting}
+public class SimulationEngine implements SimContext {
+    private final PriorityQueue<SimEvent> eventQueue = new PriorityQueue<>();
+    private double currentTime = 0.0;
+    private long eventsProcessed = 0;
+
+    public boolean stepNext() {
+        SimEvent next = eventQueue.poll();
+        if (next == null) return false;
+        if (next.getTime() < currentTime) {
+            throw new IllegalStateException("Causality violation: event time in past");
+        }
+        currentTime = next.getTime();
+        eventsProcessed++;
+        next.execute(this); // Inclusion polymorphism (dynamic dispatch)
+        return true;
+    }
+}
+\end{lstlisting}
+\paragraph{How we implemented it \& Why it is needed:} The DES kernel never inspects concrete event types. Calling \texttt{next.execute(this)} dispatches polymorphically to movement, dock service, charging, or order injection, keeping \texttt{com.warehouse.des} cleanly decoupled and enforcing strict temporal causality via \texttt{IllegalStateException}.

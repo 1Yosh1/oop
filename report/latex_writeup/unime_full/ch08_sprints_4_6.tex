@@ -1,0 +1,223 @@
+% ==============================================================================
+\subsection{Sprint 4 (WHS-08 \& WHS-09) --- Swing Mission Control UI \& 8-Brush Map Builder}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Build a responsive, dark-theme Java Swing Mission Control interface featuring a zoomable 2D warehouse floor canvas, live congestion heatmaps, real-time telemetry dashboards, an interactive 8-brush Map Builder, and a procedural floor generator supporting topologies up to $90 \times 70$.
+
+\paragraph{User Story 1: Multi-Tabbed Swing Mission Control with EDT Coalescing.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Build Responsive Real-Time 2D Floor Canvas, Telemetry Tabs \& Fleet Table
+    \item \textbf{As a} simulation operator, \textbf{I want} live 2D visualization, speed/pause controls, KPI charts, and a fleet inspection table that never freeze the window, \textbf{so that} I can monitor warehouse operations interactively.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{MainWindow} extends \texttt{JFrame} and implements \texttt{PropertyChangeListener} with five tabs (\emph{Warehouse Floor}, \emph{Live Telemetry}, \emph{Fleet Table}, \emph{Event Log}, \emph{Advanced Settings}).
+        \item Background DES ticks run on \texttt{SimulationEngine-Thread}; Swing repaints coalesce via \texttt{AtomicBoolean} and \texttt{SwingUtilities.invokeLater()}.
+        \item Clicking a robot highlights its active planned path and displays live telemetry in \texttt{SidebarPanel}.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: 8-Brush Interactive Map Builder \& Procedural Layout Generator.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Enable Live Floor Painting and Parametric Warehouse Generation
+    \item \textbf{As a} floor designer, \textbf{I want} to paint shelves, docks, chargers, and parking spots live on the grid or generate procedural layouts up to $90 \times 70$, \textbf{so that} I can prototype custom fulfillment centers rapidly.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item Eight interactive tools allow painting tiles, spawning robots, and inspecting agents directly on the 2D floor.
+        \item \texttt{ProceduralLayoutGenerator} builds navigable rack blocks, cross-aisles, docks, and charging banks cleanly.
+        \item Essential facility validation guarantees at least one inbound dock, outbound dock, and charging station.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint4_backlog.png}
+    \caption{Sprint 4 Completed Backlog Board (\texttt{WHS-401} through \texttt{WHS-406}).}
+    \label{fig:s4_backlog}
+\end{figure}
+
+\paragraph{Major Achievements.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Zero-Stutter Rendering:} \texttt{AtomicBoolean} coalescing kept Swing responsive even at high simulation speed multipliers.
+    \item \textbf{Live Strategy Hot-Swapping:} Operators can toggle between Highway A*, Pure A*, and Greedy routing or swap auction assigners mid-run.
+    \item \textbf{Congestion Heatmap Overlay:} Added real-time tile visit density tracking directly inside \texttt{WarehousePanel} (Figure~\ref{fig:s4_heatmap}).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig_ui_heatmap_floor.png}
+    \caption{Sprint 4 Live Deliverable --- 2D Warehouse Floor with Active Congestion Heatmap and Selected Robot Trail.}
+    \label{fig:s4_heatmap}
+\end{figure}
+
+\paragraph{Challenges \& Impediments.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Off-EDT Slider Read:} Early testing caught the background simulation thread calling \texttt{JSlider.getValue()} directly; resolved by caching \texttt{private volatile int simulationSpeed} updated strictly from Swing change listeners.
+    \item \textbf{Cross-Platform OpenGL Pipeline Quirks:} Removed forced \texttt{sun.java2d.opengl=true} in \texttt{App.java} so macOS Metal, Windows Direct3D, and Linux X11 select stable default Java2D pipelines.
+\end{itemize}
+
+\subsubsection{3. Testing, 4. Review \& 5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Testing:} \texttt{CustomizationAndBugfixVerificationTest} verified procedural generation across multiple grid dimensions, brush edits, live robot spawn/removal, and facility safety guards.
+    \item \textbf{Review Deliverables:} 2/2 stories (6/6 tasks), 9 UI classes in \texttt{com.warehouse.ui}, \texttt{ProceduralLayoutGenerator}, live 60-FPS dark-theme dashboard.
+    \item \textbf{Retrospective:} \emph{Went well:} Decoupling Swing completely via \texttt{PropertyChangeSupport} kept headless tests fast. \emph{To improve:} Add JSON scenario Save/Load and Genetic Layout Optimization in Sprint~5.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint4_activity.png}
+    \caption{Sprint 4 UML Activity Diagram --- Multithreaded DES Notification and Swing EDT Repaint Coalescing.}
+    \label{fig:s4_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 4 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint4_burn.png}
+    \caption{Sprint 4 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s4_burn}
+\end{figure}
+Sprint~4 progressed steadily through Days~1--6 on canvas and sidebar rendering before closing out procedural generation and EDT thread-safety validation ahead of schedule.
+
+\clearpage
+% ==============================================================================
+\subsection{Sprint 5 (WHS-10 \& WHS-11) --- JSON/CSV Persistence \& Genetic Optimizer}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Provide durable, decoupled JSON scenario persistence, RFC-4180 CSV telemetry exports, and a headless evolutionary Genetic Layout Optimizer (\texttt{--optimize}).
+
+\paragraph{User Story 1: Decoupled JSON Scenario Persistence and RFC-4180 CSV Export.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Save/Load Warehouse JSON Scenarios and Export Locale-Safe CSV Metrics
+    \item \textbf{As a} warehouse engineer, \textbf{I want} to save edited floor layouts to JSON, catch corrupt files safely, and export simulation KPIs to CSV, \textbf{so that} experiments are reproducible and analyzable externally.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{ScenarioLoader} throws checked \texttt{InvalidScenarioException extends Exception} on malformed JSON or invalid dimensions.
+        \item \texttt{ScenarioWriter.saveScenario(Grid, List<Robot>, String) throws IOException} has zero dependency on \texttt{WarehouseController}.
+        \item \texttt{MetricsCollector.exportToCSV()} enforces \texttt{Locale.US} decimals and RFC-4180 quote escaping.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: Headless Evolutionary Genetic Layout Optimizer.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Evolve Lower-Latency Warehouse Shelf Topologies via CLI (\texttt{--optimize})
+    \item \textbf{As a} logistics researcher, \textbf{I want} a Genetic Algorithm that evaluates candidate shelf arrangements through headless DES runs, \textbf{so that} facility layouts can be optimized automatically.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{LayoutChromosome} implements \texttt{Comparable<LayoutChromosome>} and evaluates fitness using public \texttt{WarehouseController.initializeCustomLayout()}.
+        \item \texttt{OptimizerRunner} parses \texttt{--optimize} cleanly and runs headless without hijacking \texttt{System.out}.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint5_backlog.png}
+    \caption{Sprint 5 Completed Backlog Board (\texttt{WHS-501} through \texttt{WHS-506}).}
+    \label{fig:s5_backlog}
+\end{figure}
+
+\paragraph{Major Achievements \& Challenges.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Acyclic Layering:} Breaking the \texttt{io <-> simulation} dependency made \texttt{com.warehouse.io} cleanly reusable.
+    \item \textbf{Challenge --- European Locale CSV Corruption:} \texttt{String.format("\%.2f")} originally emitted decimal commas on Italian/European JVMs, breaking CSV columns; fixed permanently with \texttt{String.format(Locale.US, ...)}.
+\end{itemize}
+
+\subsubsection{3. Testing, 4. Review \& 5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Testing:} \texttt{GeneticOptimizerTest} verified multi-generation fitness evolution and layout validity; \texttt{DesignPatternsVerificationTest} asserted checked \texttt{InvalidScenarioException} boundaries.
+    \item \textbf{Review Deliverables:} 2/2 stories (6/6 tasks), Jackson JSON reader/writer, RFC-4180 CSV exporter, \texttt{GeneticOptimizer}, \texttt{LayoutChromosome}, and \texttt{OptimizerRunner}.
+    \item \textbf{Retrospective:} \emph{Went well:} Headless DES speed made multi-generation GA evaluation practical in seconds. \emph{To improve:} Dedicate Sprint~6 entirely to strict OOP hardening, multi-typing/generics, JUnit~5 migration, and full report verification.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint5_activity.png}
+    \caption{Sprint 5 UML Activity Diagram --- Scenario JSON Validation, CSV Export, and GA Evaluation.}
+    \label{fig:s5_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 5 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint5_burn.png}
+    \caption{Sprint 5 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s5_burn}
+\end{figure}
+Sprint~5 maintained steady daily progress, resolving the CSV locale bug and \texttt{System.setOut} cleanup cleanly before closing at zero remaining effort.
+
+\clearpage
+% ==============================================================================
+\subsection{Sprint 6 (WHS-12) --- OOP Hardening, Multi-Typing/Generics \& JUnit 5 QA}
+
+\subsubsection{1. Planning}
+\paragraph{Sprint Goal.}
+Perform a full Software Engineering and OOP compliance overhaul: eliminate every \texttt{instanceof} check and reflection hack, introduce interface multi-typing and custom bounded generics, migrate all 10 test suites to pure JUnit~5, bundle a NetBeans-runnable shaded JAR, and complete all empirical benchmarks and UML documentation.
+
+\paragraph{User Story 1: Strict OOP Purity, Multi-Typing, Ad-Hoc \& Parametric Polymorphism.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Achieve 100\% OOP Rubric Compliance Across All 69 Production Classes
+    \item \textbf{As a} course evaluator, \textbf{I want} zero \texttt{instanceof} checks, zero reflection, multi-interface subtyping, method overloading, and custom generics genuinely wired in production, \textbf{so that} every OOP concept is demonstrably applied.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{grep instanceof src/main/java} returns zero matches; \texttt{setAccessible} returns zero matches.
+        \item \texttt{Robot} implements both \texttt{Movable} and \texttt{Rechargeable}; \texttt{ChargingStation.estimateRechargeTicks(Rechargeable)} consumes the interface type.
+        \item Overloaded \texttt{moveTo(Position)} / \texttt{moveTo(int, int)} and \texttt{recharge()} / \texttt{recharge(double)} compile and pass tests.
+        \item Custom generic \texttt{EntityRegistry<T extends AbstractAgent>} is wired into \texttt{WarehouseController}.
+    \end{enumerate}
+\end{itemize}
+
+\paragraph{User Story 2: Pure JUnit 5 Suite, Shaded JAR Packaging, and End-to-End Benchmarks.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Title:} Verify 33/33 JUnit 5 Tests, Shaded JAR, and 10 Benchmark Suites
+    \item \textbf{As a} product owner, \textbf{I want} every test passing on unmodified warehouse floors and a single-command shaded JAR, \textbf{so that} the simulator runs reliably out-of-the-box in NetBeans or CLI.
+    \item \textbf{Acceptance Criteria:}
+    \begin{enumerate}
+        \item \texttt{mvn clean package} runs 33 JUnit~5 tests with 0 failures, 0 errors, and 0 skipped.
+        \item \texttt{warehouse-sim-1.0-SNAPSHOT-shaded.jar} declares \texttt{Main-Class: com.warehouse.App} and bundles Jackson.
+        \item All dead prototype classes and non-Java scripts are removed from the repository.
+    \end{enumerate}
+\end{itemize}
+
+\subsubsection{2. Implementation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_sprint6_backlog.png}
+    \caption{Sprint 6 Completed Backlog Board (\texttt{WHS-601} through \texttt{WHS-606}).}
+    \label{fig:s6_backlog}
+\end{figure}
+
+\paragraph{Major Achievements \& Challenges.}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{100\% Clean Static Audit:} Zero \texttt{instanceof} checks in production code, zero reflection hacks, zero dead classes, zero circular package dependencies.
+    \item \textbf{33/33 JUnit 5 Green:} Fixed \texttt{FleetMatrixBenchmarkTest} and \texttt{FulfillmentBenchmarkTest} so they evaluate real \texttt{ordersCompleted} on the unmodified $70\times 60$ Mega Warehouse floor.
+    \item \textbf{Challenge --- Maven Shade POM Clutter:} \texttt{maven-shade-plugin} generates a transient \texttt{dependency-reduced-pom.xml}; added it to \texttt{.gitignore} to keep the repository clean.
+\end{itemize}
+
+\subsubsection{3. Testing, 4. Review \& 5. Retrospective}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Testing:} Executed \texttt{mvn clean package} (33/33 JUnit~5 tests passed in 6.7\,s), verified shaded JAR launch, and captured 6 live Swing UI screenshots.
+    \item \textbf{Review Deliverables:} 2/2 stories (6/6 tasks), 69 production Java classes, 10 JUnit~5 suites, NetBeans \texttt{README.md}, 10 empirical benchmark analyses, and this comprehensive UniME report.
+    \item \textbf{Retrospective:} \emph{Went well:} Dedicated hardening sprint caught subtle reflection, locale, and benchmark bugs early. \emph{Future improvements:} Add time-travel event replay scrubbing and multi-story elevator stations.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/fig_sprint6_activity.png}
+    \caption{Sprint 6 UML Activity Diagram --- Static OOP Audit, JUnit 5 Regression Gate, and Shaded Release.}
+    \label{fig:s6_act}
+\end{figure}
+
+\clearpage
+\subsubsection{Sprint 6 Burn Charts}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig_sprint6_burn.png}
+    \caption{Sprint 6 Burn-Up and Burn-Down Charts (Planned vs.\ Actual Hours).}
+    \label{fig:s6_burn}
+\end{figure}
+Sprint~6 demonstrated strong early momentum---completing the core OOP refactors and JUnit~5 migration during Days~1--6 and closing smoothly with final verification and UML/report compilation.

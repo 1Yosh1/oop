@@ -47,4 +47,11 @@ public abstract class AbstractAgent {
             this.y = pos.y();
         }
     }
+
+    /**
+     * Overloaded coordinate move (Ad-Hoc Polymorphism) delegating to {@link #setCoordinates(int, int)}.
+     */
+    public synchronized void moveTo(int x, int y) {
+        setCoordinates(x, y);
+    }
 }

@@ -144,4 +144,43 @@ public class DesignPatternsVerificationTest {
         assertFalse(shelf.hasStoredItem());
         assertFalse(dock.acceptStow("BOX-1", pkg), "DockStation must reject shelf stow polymorphically");
     }
+
+    @Test
+    public void testMultiTypingAdHocAndParametricPolymorphism() {
+        FastRobot fast = new FastRobot("F-1", 1, 1);
+        HeavyCarrierRobot heavy = new HeavyCarrierRobot("H-1", 2, 2);
+
+        // Multi-typing via interfaces: Robot acts as both Movable and Rechargeable
+        Movable movableUnit = fast;
+        Rechargeable rechargeableUnit = fast;
+
+        // Ad-hoc polymorphism (method overloading): moveTo(Position) vs moveTo(int, int)
+        movableUnit.moveTo(new Position(4, 5));
+        assertEquals(new Position(4, 5), movableUnit.getPosition());
+        movableUnit.moveTo(6, 7);
+        assertEquals(6, movableUnit.getX());
+        assertEquals(7, movableUnit.getY());
+
+        // Ad-hoc polymorphism (method overloading): recharge() vs recharge(double)
+        fast.setBatteryLevel(50.0);
+        assertTrue(rechargeableUnit.needsRecharge(55.0));
+        rechargeableUnit.recharge(10.0);
+        assertEquals(60.0, rechargeableUnit.getBatteryLevel(), 1e-6);
+        rechargeableUnit.recharge();
+        assertEquals(60.0 + fast.getChargeRatePerTick(), rechargeableUnit.getBatteryLevel(), 1e-6);
+
+        // Interface subtyping in ChargingStation
+        ChargingStation charger = new ChargingStation("CHG-1", new Position(0, 0));
+        assertTrue(charger.estimateRechargeTicks(rechargeableUnit) > 0.0);
+
+        // Parametric polymorphism: custom bounded generic EntityRegistry<Robot>
+        EntityRegistry<Robot> registry = new EntityRegistry<>();
+        registry.register(fast);
+        registry.register(heavy);
+        assertEquals(2, registry.size());
+        assertTrue(registry.findById("F-1").isPresent());
+        assertEquals(1, registry.findByType(FastRobot.class).size());
+        assertEquals(1, registry.findByType(HeavyCarrierRobot.class).size());
+        assertEquals(1, registry.findAll(r -> r.getBatteryLevel() < 90.0).size());
+    }
 }

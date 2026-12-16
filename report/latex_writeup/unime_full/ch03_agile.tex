@@ -1,0 +1,72 @@
+\section{Agile Methodology}
+
+We adopted an \textbf{Agile} software development methodology for the Autonomous Warehouse Discrete Event Simulator to guarantee rapid technical feedback, disciplined incremental delivery, and continuous alignment with Software Engineering and Object-Oriented Programming objectives. Rather than attempting to specify every pathfinding heuristic, discrete-event transition, Swing panel layout, and genetic fitness weight in a rigid upfront document, we organized work into six focused, time-boxed iterations (sprints). At the close of every sprint, our two-person team delivered a compiling, runnable, JUnit-tested Java~17 increment---progressing systematically from domain models to routing, DES scheduling, Mission Control UI, persistence/optimization, and comprehensive OOP hardening.
+
+This iterative cycle of planning, designing, implementing, testing, reviewing, and adapting allowed us to uncover emergent multi-agent simulation defects early---such as corridor deadlocks, dock starvation, and Swing EDT contention---and resolve them cleanly before technical debt could compound.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/fig_agile_cycle.png}
+    \caption{Agile Methodology Lifecycle Applied to the Autonomous Warehouse DES.}
+    \label{fig:agile_cycle}
+\end{figure}
+
+\subsection{Agile Manifesto (4 Core Values)}
+
+The four foundational values of the Agile Manifesto guided our engineering decisions and daily collaboration throughout all six sprints:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Individuals and interactions over processes and tools:} Direct, frequent technical dialogue between both developers enabled us to refine class contracts (such as \texttt{SimContext}, \texttt{Movable}, \texttt{Rechargeable}, and \texttt{PathfindingStrategy}) rapidly without waiting on bureaucratic sign-offs.
+    \item \textbf{Working software over comprehensive documentation:} Every architectural decision was validated in executable Java code passing \texttt{mvn test} and visibly running on the $70\times 60$ Mega Warehouse floor before documenting final class diagrams and benchmarks.
+    \item \textbf{Customer collaboration over contract negotiation:} Treating Prof.\ Salvatore Distefano's OOP course rubric and architectural feedback as living stakeholder requirements ensured that every required OOP principle, GoF design pattern, and NetBeans portability invariant was woven into production code.
+    \item \textbf{Responding to change over following a plan:} When empirical profiling revealed synchronous tick distortion, reflection smells, and locale-sensitive CSV bugs, Agile adaptability allowed us to pivot cleanly into an asynchronous min-heap DES and a zero-\texttt{instanceof}, reflection-free architecture.
+\end{enumerate}
+
+\subsection{Agile Principles}
+
+Beyond the four manifesto values, our team adhered to five practical Agile engineering principles:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Continuous Stakeholder Alignment:} Course rubric criteria and functional user needs were reviewed at every sprint boundary rather than checked only at final submission.
+    \item \textbf{Incremental Vertical Delivery:} Instead of building disconnected stubs across all packages simultaneously, each sprint delivered a usable vertical slice---from executable robot physics in Sprint~1 to a live interactive Mission Control studio in Sprint~4 and a verified shaded JAR in Sprint~6.
+    \item \textbf{Developers Over Rigid Procedure:} As a tight two-developer team, we relied on shared ownership, peer code reviews, and automated Maven builds rather than heavyweight approval layers.
+    \item \textbf{Embracing Change as Normal:} Emergent multi-agent phenomena (for example, $40 \to 60$ robot aisle saturation and $3.0\times$ battery stress crashes) naturally surfaced new requirements---such as configurable recharge thresholds and P2P yielding---which we welcomed and prioritized into upcoming sprints.
+    \item \textbf{Simplicity First:} We aggressively pruned unnecessary complexity---deleting five dead classes, removing non-Java scripts, avoiding external databases or heavyweight web servers, and keeping the entire simulator dependent solely on standard JDK~17 and Jackson Databind.
+\end{enumerate}
+
+\subsection{Why We Chose Agile over a Plan-Driven Approach}
+
+\subsubsection{High Technical Unknowns in a Small Team}
+Our team consisted of two developers simultaneously responsible for OOP domain modeling, discrete-event queueing mechanics, graph search algorithms, multi-threaded Swing visualization, JSON/CSV serialization, genetic layout optimization, and JUnit~5 testing. In multi-agent simulation, subtle emergent interactions---like two opposite-direction robots locking a single-tile corridor or rapid \texttt{PropertyChangeSupport} events flooding the Swing EDT---cannot be predicted purely on paper. Locking into a rigid plan-driven (Waterfall) specification upfront would have forced costly late-stage rewrites.
+
+\subsubsection{Fast Empirical Feedback and Collaborative Ownership}
+By delivering runnable simulation increments every sprint, we could visually inspect robot paths on the 2D floor, run quantitative throughput benchmarks, and review code quality together immediately. Early visual demos exposed highway bottlenecks and dock queueing dynamics weeks before final integration.
+
+\subsubsection{Adaptable Prioritization Across Subsystems}
+Agile sprint planning allowed us to shift engineering focus smoothly between subsystems as bottlenecks appeared---for instance, prioritizing asynchronous DES event scheduling in Sprint~3 before building the rich telemetry dashboard in Sprint~4, and dedicating Sprint~6 entirely to OOP purity, multi-typing/generics, and JUnit~5 migration.
+
+\subsubsection{Continuous Quality and Zero-Regression Integration}
+Rather than deferring testing to a stressful end-of-project QA phase, every sprint extended our automated Maven test suite (\texttt{mvn test}). Continuous regression verification ensured that refactoring \texttt{AbstractAgent} fields to \texttt{private} or replacing \texttt{instanceof} with polymorphic dispatch never broke physics, deadlock recovery, or genetic optimization.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_plan_vs_agile.png}
+    \caption{Plan-Driven (Waterfall) vs.\ Iterative Agile Scrum Delivery for the Warehouse DES.}
+    \label{fig:plan_vs_agile}
+\end{figure}
+
+\subsection{Different Types of Agile Methods}
+
+Before standardizing on Scrum, we surveyed five established Agile methodologies to assess how each matched our project's scope and two-developer structure (Figure~\ref{fig:agile_methods}):
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Scrum:} Structures delivery into fixed-length sprints with explicit roles (Product Owner, Scrum Master, Development Team), prioritized Product and Sprint Backlogs, daily syncs, Sprint Reviews, and Retrospectives.
+    \item \textbf{Extreme Programming (XP):} Focuses intensely on technical code excellence through pair programming, Test-Driven Development (TDD), simple design, and continuous refactoring.
+    \item \textbf{Lean Software Development:} Derived from Toyota's manufacturing principles, Lean emphasizes eliminating non-value-adding waste, amplifying learning, and delivering fast.
+    \item \textbf{Kanban:} Visualizes continuous workflow across status columns (\emph{To Do}, \emph{In Progress}, \emph{Done}) with Work-In-Progress (WIP) limits, without imposing fixed sprint timeboxes.
+    \item \textbf{Crystal:} A family of people-centric methodologies (Crystal Clear, Crystal Yellow, etc.) scaled to team size and criticality, leaving teams to define many process rituals manually.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_agile_methods.png}
+    \caption{Comparison of Major Agile Methodologies Evaluated for the Autonomous Warehouse DES.}
+    \label{fig:agile_methods}
+\end{figure}

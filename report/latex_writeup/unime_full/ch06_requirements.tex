@@ -1,0 +1,256 @@
+\section{Software Requirements Analysis}
+
+Software requirements analysis bridges stakeholder needs and concrete software architecture. Following standard Software Engineering practice, this chapter is organized into three complementary parts:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Functional Requirements} (what the simulator must do)
+    \item \textbf{Non-Functional Requirements} (how well and under what constraints it must perform)
+    \item \textbf{Conceptual Architecture, Reuse Analysis, and Technology Mapping} (how concerns decompose into layers and map to chosen technologies)
+\end{enumerate}
+
+\subsection{Functional Requirements}
+
+Functional requirements specify the concrete features, domain workflows, and interactive behaviors expected from the Autonomous Warehouse Discrete Event Simulator. Below we define fourteen functional requirements (\texttt{FR-1} through \texttt{FR-14}) with formal User Stories, Descriptions, Acceptance Criteria, and Priorities.
+
+\subsubsection{FR-1: Heterogeneous Autonomous Robot Fleet Modeling}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a simulation operator, I want to deploy Standard, Fast, and Heavy Carrier robots with distinct speeds, battery consumption rates, and payload affinities so that I can evaluate mixed-fleet operational trade-offs.
+    \item \textbf{Description:} The system must model an abstract \texttt{Robot} superclass specialized into \texttt{StandardRobot}, \texttt{FastRobot}, and \texttt{HeavyCarrierRobot}, instantiated via \texttt{AgentFactory}.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item \texttt{FastRobot} moves at 0.5 ticks/tile, \texttt{StandardRobot} at 1.0 ticks/tile, and \texttt{HeavyCarrierRobot} at 1.5 ticks/tile.
+        \item Auction weighting and UI accent colors dispatch polymorphically with zero \texttt{instanceof} checks.
+        \item Fleet composition percentages (Fast\% / Heavy\% / Standard\%) are configurable before launch.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-2: Asynchronous Min-Heap Discrete Event Scheduling}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a researcher, I want all movement, dock servicing, order arrivals, and charging completions scheduled on a min-heap Future Event List so that irregular event timings execute accurately and deterministically.
+    \item \textbf{Description:} \texttt{SimulationEngine} must maintain a priority queue of \texttt{SimEvent} objects ordered strictly by $(t_{\text{exec}}, \text{seq})$.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Clock advances monotonically with every polled event.
+        \item Identical initial seeds and configurations yield reproducible event sequences.
+        \item Headless throughput exceeds 50,000 DES events per second.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-3: Pluggable Pathfinding Strategies}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a simulation operator, I want to switch between Highway One-Way A*, Pure A*, and Greedy Best-First routing at runtime so that I can compare congestion and path optimality.
+    \item \textbf{Description:} All pathfinders must implement \texttt{PathfindingStrategy} and inherit shared search traversal from \texttt{AbstractGridPathfinder}.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Switching pathfinding mode takes effect immediately without restarting the simulation.
+        \item \texttt{HighwayStrategy} applies directional lane penalties across computed aisles.
+        \item Returned paths avoid non-walkable shelves and stay strictly within grid bounds.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-4: Polymorphic Task Auctioning and Order Priority Queues}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a dispatcher, I want to assign inbound stow and outbound pick orders to idle robots using swappable auction heuristics (\texttt{BatteryAwareAssigner}, \texttt{NearestRobotAssigner}, \texttt{RoundRobinAssigner}).
+    \item \textbf{Description:} \texttt{Dispatcher} selects the lowest-cost robot via \texttt{TaskAssignmentStrategy.selectRobot()} while respecting configurable order priority comparators.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item \texttt{BatteryAwareAssigner} leverages \texttt{Robot.getTaskAffinity(Package)} to favor heavy carriers for heavy payloads and fast robots for light orders.
+        \item Priority orders preempt standard orders when priority scheduling is enabled.
+        \item Robots with insufficient battery are excluded from long-haul auctions.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-5: Encapsulated Command Execution for Stow and Pick Workflows}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a system architect, I want inbound stowing and outbound picking actions encapsulated as \texttt{TaskCommand} objects so that station mutations execute uniformly upon dock or shelf arrival.
+    \item \textbf{Description:} \texttt{StowTaskCommand} and \texttt{PickTaskCommand} implement \texttt{TaskCommand.execute()} and invoke polymorphic \texttt{Station.acceptStow()} and \texttt{Station.dispensePick()} methods.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Stowing places the package on a valid \texttt{ShelfStation} and updates inventory indexes.
+        \item Picking retrieves the package and updates robot load state cleanly.
+        \item Non-shelf stations polymorphically reject stow calls without throwing class-cast errors.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-6: Peer-to-Peer Collision Yielding and Deadlock Recovery}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As an autonomous robot, I want to negotiate directly with a blocking peer robot so that head-on aisle encounters resolve cleanly without permanent gridlock.
+    \item \textbf{Description:} \texttt{TrafficManager} detects occupied next steps, invokes peer-to-peer \texttt{Robot.tryYieldTo()}, and escalates persistent stalls via \texttt{StuckMonitor}.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Blocking peers sidestep onto an adjacent empty tile when available.
+        \item Stuck robots transition through \texttt{RobotState.STUCK}, replan around dynamic obstacles, and resume active missions.
+        \item \texttt{DeadlockRecoveryTest} verifies 100\% recovery from engineered head-on traps.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-7: Capacity-Gated Dock and Charging Station Queueing}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a warehouse architect, I want inbound/outbound docks and charging bays to enforce finite concurrency limits so that queueing delays reflect realistic facility bottlenecks.
+    \item \textbf{Description:} Each \texttt{Station} owns a \texttt{CapacityResource} that grants immediate access up to capacity $K$ and queues overflow requests in FIFO order until a slot releases.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item \texttt{DockDispatcher} registers every \texttt{DockStation}'s internal \texttt{CapacityResource}.
+        \item \texttt{ChargingStation} gates single-bay access via \texttt{requestAccess}/\texttt{releaseAccess}.
+        \item Dock capacity $K_{\text{dock}}$ is dynamically configurable through \texttt{SimulationConfig}.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-8: Battery Physics, Automatic Charging, and Depletion Fault Handling}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As an operator, I want robots to consume energy proportionally to movement, payload weight, and stress multiplier, route automatically to chargers below threshold, and halt safely if depleted.
+    \item \textbf{Description:} \texttt{Robot} implements \texttt{Rechargeable}, applying polymorphic drain and recharge rates per tick and throwing \texttt{BatteryDepletedException} at 0\% charge.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Reaching $\le$ recharge threshold routes idle robots to the nearest free \texttt{ChargingStation}.
+        \item Reaching 100\% charge wakes the robot automatically to \texttt{RobotState.IDLE}.
+        \item Depleting battery to 0\% sets \texttt{RobotState.CRASHED} and prevents further movement.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-9: Interactive 2D Warehouse Floor Canvas and Congestion Heatmap}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As an operator, I want a zoomable, high-FPS 2D view of the fulfillment floor showing robots, state/battery rings, planned routes, and traffic heatmaps.
+    \item \textbf{Description:} \texttt{WarehousePanel} renders the \texttt{Grid}, stations, agents, selected-robot paths, and visit-density heatmap overlays on the Swing EDT.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Auto-fit zoom scales any floor size ($20\times 20$ to $90\times 70$) cleanly on launch.
+        \item Clicking any robot highlights its planned route and populates the telemetry sidebar.
+        \item Toggling the heatmap overlays live tile visit intensity without stalling the simulation.
+    \end{itemize}
+    \item \textbf{Priority:} High
+\end{itemize}
+
+\subsubsection{FR-10: Real-Time Mission Control Telemetry, Fleet Table, and Event Log}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As an operator, I want dedicated tabs displaying live KPI graphs, a per-robot fleet inspection table, and a historical metrics log.
+    \item \textbf{Description:} \texttt{HeaderPanel}, \texttt{SidebarPanel}, \texttt{StatsPanel}, \texttt{FleetTablePanel}, and \texttt{MetricsPanel} receive coalesced \texttt{modelUpdate} notifications from \texttt{MainWindow}.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item KPIs display active robots, completed orders, queued orders, DES events processed, average battery, shelf occupancy\%, and active dock load.
+        \item Fleet table lists every robot's ID, type label, state, battery, coordinates, and order ID.
+    \end{itemize}
+    \item \textbf{Priority:} Medium
+\end{itemize}
+
+\subsubsection{FR-11: 8-Brush Interactive Map Builder and Live Fleet Scaling}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a floor designer, I want to paint warehouse tiles directly onto the 2D floor and spawn or remove robots dynamically while observing system impact.
+    \item \textbf{Description:} \texttt{CustomizationPanel} and \texttt{SidebarPanel} expose 8 tile brushes (Empty, Shelf, Inbound Dock, Outbound Dock, Charger, Parking Spot, Spawn Robot, Inspect) plus live fleet +/- controls.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Painting any tile updates \texttt{Grid}, rebuilds the station registry, and re-analyzes highway lanes.
+        \item Essential facility guards ensure at least one inbound dock, outbound dock, and charger exist.
+    \end{itemize}
+    \item \textbf{Priority:} Medium
+\end{itemize}
+
+\subsubsection{FR-12: Procedural Warehouse Floor Generator}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a researcher, I want to generate custom rectangular warehouse layouts of arbitrary dimensions and shelf densities automatically.
+    \item \textbf{Description:} \texttt{ProceduralLayoutGenerator} synthesizes structured rack blocks, perimeter docks, charging banks, staging bays, and navigable cross-aisles.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Supports generated layouts up to $90 \times 70$ hosting 2,150+ shelf stations.
+        \item All generated shelves and docks are reachable without isolated dead zones.
+    \end{itemize}
+    \item \textbf{Priority:} Medium
+\end{itemize}
+
+\subsubsection{FR-13: JSON Scenario Persistence and RFC-4180 CSV Telemetry Export}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As an operator, I want to save and reload custom layouts as JSON files and export simulation metrics to standards-compliant CSV files.
+    \item \textbf{Description:} \texttt{ScenarioLoader} and \texttt{ScenarioWriter} serialize floor geometry and robot states via Jackson; \texttt{MetricsCollector} writes RFC-4180 CSV files using \texttt{Locale.US}.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Malformed JSON files throw checked \texttt{InvalidScenarioException} and trigger a user-friendly dialog.
+        \item Exported CSV files open cleanly in Excel/Python regardless of host OS locale.
+    \end{itemize}
+    \item \textbf{Priority:} Medium
+\end{itemize}
+
+\subsubsection{FR-14: Headless Genetic Layout Optimizer}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{User Story:} As a logistics researcher, I want to run an evolutionary Genetic Algorithm from the command line (\texttt{--optimize}) to discover lower-latency shelf topologies.
+    \item \textbf{Description:} \texttt{OptimizerRunner} invokes \texttt{GeneticOptimizer} over a population of \texttt{LayoutChromosome} instances evaluated via headless \texttt{WarehouseController} simulations.
+    \item \textbf{Acceptance Criteria:}
+    \begin{itemize}
+        \item Runs cleanly in headless environments with zero GUI dependency or \texttt{System.out} hijacking.
+        \item Evolves valid, connected layouts and prints generation-by-generation fitness improvements.
+    \end{itemize}
+    \item \textbf{Priority:} Low
+\end{itemize}
+
+\subsection{Non-Functional Requirements}
+
+Non-functional requirements establish the performance, reliability, concurrency, portability, and maintainability standards that govern the entire simulator:
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Performance:} Headless DES throughput shall exceed $50{,}000$ events/sec (empirically measured at $>92{,}000$ events/sec on $90\times 70$ procedural floors). Interactive UI updates shall coalesce pending repaints via \texttt{AtomicBoolean} to maintain smooth interactivity.
+    \item \textbf{Usability:} Mission Control shall provide a clean dark-theme hierarchy, one-click presets, clear numeric telemetry badges, and descriptive error dialogs for I/O failures.
+    \item \textbf{Reliability and Determinism:} Fixed-seed simulations shall produce repeatable outcomes; battery exhaustion or invalid JSON inputs shall degrade gracefully rather than crashing the JVM.
+    \item \textbf{Scalability:} The engine shall support floors ranging from compact $15\times 15$ unit-test grids up to $90\times 70$ mega-facilities with $2{,}150+$ shelves and $60+$ concurrent robots.
+    \item \textbf{Concurrency and Thread Safety:} Background DES computation shall execute exclusively on a dedicated daemon thread (\texttt{SimulationEngine-Thread}), while all Swing component reads/mutations occur strictly on the EDT, bridged by \texttt{volatile}, \texttt{synchronized}, defensive copies, and \texttt{SwingUtilities.invokeLater}.
+    \item \textbf{Data Integrity:} Immutable \texttt{Position} records, \texttt{Collections.unmodifiableList} views, and \texttt{Locale.US} CSV serialization shall prevent accidental external state corruption.
+    \item \textbf{Compatibility and Portability:} Pure Java~17 + Maven~3.9+ project compiling and launching identically inside Apache NetBeans IDE and via standalone shaded JAR on macOS, Windows, and Linux.
+    \item \textbf{Maintainability and OOP Purity:} Clean 7-package architecture with zero circular dependencies, zero \texttt{instanceof} checks in \texttt{src/main/java}, zero reflection hacks, and 33 automated JUnit~5 tests.
+    \item \textbf{Self-Contained Packaging Compliance:} Zero external databases, web servers, or non-Java runtime scripts; the sole third-party runtime library (Jackson Databind) is bundled directly inside the shaded JAR.
+\end{enumerate}
+
+\subsection{Conceptual Architecture}
+
+We partition the Autonomous Warehouse DES into \textbf{five clean horizontal layers} supported by a cross-cutting infrastructure pillar (Figure~\ref{fig:ch6_conceptual}):
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Presentation Layer (\texttt{com.warehouse.ui}):} Handles all Swing user interaction, 2D floor rendering, telemetry charting, map-brush input, and error dialogs.
+    \item \textbf{Application Layer (\texttt{com.warehouse.simulation}):} Orchestrates operational use cases via \texttt{WarehouseController}, \texttt{Dispatcher}, \texttt{TrafficManager}, \texttt{StuckMonitor}, and \texttt{TaskCommand}s.
+    \item \textbf{Domain \& DES Kernel Layer (\texttt{com.warehouse.model}, \texttt{com.warehouse.des}):} Encapsulates core business entities (\texttt{AbstractAgent}, \texttt{Robot}, \texttt{Station}, \texttt{EntityRegistry<T>}, \texttt{Grid}, \texttt{Order}) and the deterministic \texttt{SimulationEngine}.
+    \item \textbf{Optimization \& Strategy Layer (\texttt{com.warehouse.optimizer}, \texttt{simulation}):} Provides interchangeable pathfinding algorithms, task auction scorers, and genetic layout evolution.
+    \item \textbf{Persistence Layer (\texttt{com.warehouse.io}):} Abstracts JSON scenario loading/saving and CSV metric export cleanly away from simulation internals.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig_conceptual_architecture.png}
+    \caption{Five-Layer Conceptual Component Architecture with Cross-Cutting Infrastructure.}
+    \label{fig:ch6_conceptual}
+\end{figure}
+
+\subsection{Reuse Analysis}
+
+For each major architectural concern, we evaluated three candidate technologies against maturity, pure-Java alignment, NetBeans compatibility, licensing, and team proficiency (Table~\ref{tab:ch6_reuse}).
+
+\begin{table}[H]
+\centering
+\caption{Reuse Analysis Matrix Evaluating Three Candidates per Architectural Layer.}
+\label{tab:ch6_reuse}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\toprule
+\textbf{Concern} & \textbf{Candidate A} & \textbf{Candidate B} & \textbf{Candidate C} & \textbf{Chosen \& Rationale} \\
+\midrule
+Desktop GUI & Java Swing / Java2D & JavaFX & Electron / React & \textbf{Java Swing (JDK 17)} --- built directly into standard JDK, zero module-path friction in NetBeans, crisp custom 2D canvas. \\
+DES Engine & Custom Java Min-Heap & SimPy (Python) & AnyLogic & \textbf{Custom Java Min-Heap} --- 100\% pure Java OOP, full control over \texttt{SimEvent} polymorphism, $>92$k events/sec. \\
+JSON I/O & Jackson Databind & Gson & Manual Parser & \textbf{Jackson 2.17.0} --- mature, fast, clean tree/DTO binding, cleanly bundled into shaded JAR. \\
+CSV Export & Custom RFC-4180 Writer & OpenCSV & Apache Commons CSV & \textbf{Custom \texttt{Locale.US} Writer} --- zero extra dependency weight, full RFC-4180 quote escaping. \\
+Unit Testing & JUnit 5 (Jupiter) & JUnit 4 & TestNG & \textbf{JUnit 5.10.2} --- modern assertions, expressive messages, native Maven Surefire 3.2.5 support. \\
+Build \& Dist & Maven + Shade Plugin & Gradle Shadow & Manual \texttt{javac} & \textbf{Maven 3.9 + Shade 3.5.3} --- first-class NetBeans IDE import and single-command uber-JAR. \\
+Pathfinding & Custom Template A* & JGraphT & External Solver & \textbf{Custom \texttt{AbstractGridPathfinder}} --- lightweight, zero external graph bloat, supports live highway lane penalties. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Technology Mapping}
+Mapping each conceptual layer back to our Reuse Analysis selections yields a clean, unified pure-Java stack:
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Presentation Layer:} Java~17 Swing (\texttt{javax.swing}) + Java2D (\texttt{Graphics2D}) custom dark theme $\to$ zero external UI runtime requirements.
+    \item \textbf{Application Layer:} Pure Java~17 \texttt{WarehouseController} + \texttt{java.beans.PropertyChangeSupport} Observer bus $\to$ decoupled headless/GUI coordination.
+    \item \textbf{Domain \& DES Layer:} Pure Java~17 \texttt{PriorityQueue<SimEvent>}, \texttt{record Position}, bounded generic \texttt{EntityRegistry<T>}, and \texttt{Movable}/\texttt{Rechargeable} interfaces $\to$ deterministic, high-throughput OOP modeling.
+    \item \textbf{Optimization \& Strategy Layer:} Custom Template Method pathfinders and pure-Java \texttt{GeneticOptimizer} $\to$ zero external native dependencies.
+    \item \textbf{Persistence Layer:} Jackson Databind~2.17.0 (JSON) + \texttt{java.io} / \texttt{Locale.US} (RFC-4180 CSV) $\to$ clean, portable file storage.
+\end{itemize}
